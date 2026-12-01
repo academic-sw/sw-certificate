@@ -4,9 +4,9 @@
  * =====================================================================
  *  - ข้อมูล: Google Sheet (สร้างอัตโนมัติตอนรัน setup) แท็บ awards / users / students / files
  *  - ไฟล์: Google Drive โฟลเดอร์ ROOT_FOLDER_ID → <หมวด>/<ปีการศึกษา>/ (ไฟล์ที่อัปโหลดแต่ยังไม่บันทึกอยู่ใน _ไฟล์รอบันทึก)
- *  - ผู้ใช้: ทะเบียนกลาง (หน้าเว็บรวม) GET {PORTAL_URL}/api/sync/users — รหัสผ่านเดียวกับทุกระบบ
- *  - นักเรียน: ระบบประเมินสมรรถนะ GET {COMPETENCY_URL}/api/sync/students
- *    (ทั้งสองต้องใช้ Script property SYNC_KEY ค่าเดียวกับ sw-academic / swcompetency)
+ *  - ผู้ใช้ทั่วไป: ดูและ "ส่งข้อมูลผลงาน" ได้โดยไม่ต้องเข้าสู่ระบบ (ผลงานที่ส่งเข้ามา = รอตรวจสอบ)
+ *  - ผู้ดูแลระบบ: บัญชีในแท็บ users (เริ่มต้น admin / admin1234 — เปลี่ยนทันที) — แก้ไข / ลบ / ตรวจสอบ / เพิ่มข้อมูล
+ *  - ไม่ดึงข้อมูลจากระบบอื่น (ผู้ใช้สั่ง 2026-12-01)
  *
  *  หน้าเว็บเรียก: POST (Content-Type: text/plain) body = {"p": "/api/...", "m": "GET|POST|PUT|DELETE", "b": {...}, "t": "token"}
  *  ตอบกลับ: {"ok": true, "data": ...} หรือ {"ok": false, "status": 401, "error": "ข้อความ"}
@@ -21,13 +21,13 @@ const CONF = {
   ROOT_FOLDER_ID: '1FfVF6kkZgN6M5mdkL1FuHchUCbpPdqTy',
   LEGACY_SHEET_ID: '1DT9Yu63e5C20H4DLf1Fhz-BrA9x6X7zo2MLu5ybJi78',
   LEGACY_TAB: 'certificates',
-  PORTAL_URL: 'https://sw-academic.sw-informationvichakarn.workers.dev',
-  COMPETENCY_URL: 'https://swcompetency.chatsudahngokchai.workers.dev',
   DB_NAME: 'ฐานข้อมูล - ระบบบันทึกเกียรติบัตรและผลงานรางวัล',
   PENDING_FOLDER: '_ไฟล์รอบันทึก (ลบอัตโนมัติถ้าไม่ได้บันทึก)',
   MAX_FILE: 12 * 1024 * 1024,
 };
 const PW_ITER = 10000;
+/** รหัสผ่านเริ่มต้นของบัญชี admin = admin1234 (PBKDF2 ฝั่งเบราว์เซอร์ → SHA-256) — ระบบเตือนให้เปลี่ยนจนกว่าจะเปลี่ยน */
+const DEFAULT_ADMIN_HASH = 'pbkdf2s$10000$br/0s5zFuoUeSLf97mEPmA==$tT95+nODx7a1WA1W7V9mIvowYrJtuY8o+M40Js0J6Ns=';
 const SHEETS = {
   awards: ['id', 'seq', 'deleted', 'deleted_at', 'title', 'category', 'level', 'result', 'organizer', 'venue', 'date', 'year', 'sem', 'target', 'group_id', 'note', 'link',
     'people', 'files', 'cover', 'verified', 'verified_by', 'pinned', 'created_by', 'created_name', 'updated_name', 'created_at', 'updated_at'],
@@ -247,7 +247,7 @@ function getAward_(id) {
 }
 
 /* ===================================================================== */
-/* ผู้ใช้งาน (ทะเบียนกลาง) + โทเคนเข้าสู่ระบบ                                  */
+/* บัญชีผู้ดูแลระบบ + โทเคนเข้าสู่ระบบ                                          */
 /* ===================================================================== */
 function users_() {
   const c = cacheGetBig('users');
@@ -261,7 +261,7 @@ const isAdmin_ = u => !!u && (u.role === 'admin' || adminNames_().indexOf(String
 const isManager_ = (u, cfg) => !!u && (isAdmin_(u) || (cfg.managers || []).map(String).indexOf(String(u.id)) >= 0);
 function publicUser_(u, cfg) {
   return { id: u.id, username: u.username, full_name: u.full_name, role: isAdmin_(u) ? 'admin' : u.role, position: u.position || 'ครู', group_id: null, source: 'portal',
-    advisor_classes: '', isAdmin: isAdmin_(u), isManager: isManager_(u, cfg), viewas: null };
+    advisor_classes: '', isAdmin: isAdmin_(u), isManager: isManager_(u, cfg), viewas: null, defaultPw: u.password_hash === DEFAULT_ADMIN_HASH };
 }
 function secret_() {
   let s = prop('TOKEN_SECRET', '');
@@ -297,36 +297,8 @@ function verifyKey_(key, stored) {
 }
 function fakeSalt_(name) { return b64(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'cert-salt:' + String(name).toLowerCase()).slice(0, 16)); }
 
-/** ดึงรายชื่อผู้ใช้จากหน้าเว็บรวม (ทุก 15 นาที / ปุ่มซิงค์) */
-function syncUsers() {
-  const key = prop('SYNC_KEY', '');
-  if (!key) return { ok: false, error: 'ยังไม่ได้ตั้ง Script property SYNC_KEY' };
-  const r = UrlFetchApp.fetch(CONF.PORTAL_URL + '/api/sync/users', { headers: { 'X-Sync-Key': key }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) return { ok: false, error: 'หน้าเว็บรวมตอบกลับ ' + r.getResponseCode() };
-  const j = parseJ(r.getContentText(), {});
-  if (!Array.isArray(j.users) || !j.users.length) return { ok: false, error: 'หน้าเว็บรวมยังไม่มีรายชื่อ' };
-  const list = j.users.filter(u => u.id && u.username && /^pbkdf2s\$/.test(u.password_hash || '')).map(u => ({
-    id: str(u.id, 80), username: str(u.username, 60), password_hash: str(u.password_hash, 200), full_name: str(u.full_name, 160) || u.username,
-    role: u.role === 'admin' ? 'admin' : 'teacher', position: str(u.position, 160), active: 1, updated_at: str(u.updated_at, 40),
-  }));
-  return withLock_(() => {
-    const old = readAll_('users');
-    const visible = x => JSON.stringify(x.map(u => [u.id, u.username, u.full_name, u.role, u.position, u.active]));
-    const sh = sheet_('users');
-    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, SHEETS.users.length).clearContent();
-    writeRows_('users', list);
-    CACHE().remove('users');
-    const classes = (Array.isArray(j.classes) ? j.classes : []).slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)).map(c => str(c.name, 40)).filter(Boolean);
-    const clsChanged = JSON.stringify(classes) !== prop('classes', '[]');
-    if (clsChanged) setProp('classes', JSON.stringify(classes));
-    if (visible(old.map(u => { delete u._row; return u; })) !== visible(list) || clsChanged) bumpCfg_();
-    setProp('usersAt', nowISO());
-    return { ok: true, total: list.length, added: Math.max(0, list.length - old.length), updated: 0, disabled: 0 };
-  });
-}
-
 /* ===================================================================== */
-/* นักเรียน (ระบบประเมินสมรรถนะ)                                            */
+/* รายชื่อนักเรียน (ไม่บังคับ — ผู้ดูแลนำเข้าเอง ใช้ช่วยค้นหาชื่อ)                    */
 /* ===================================================================== */
 function students_() {
   const ver = prop('stuVer', '');
@@ -345,23 +317,6 @@ function saveStudents_(rows, ver) {
     setProp('stuVer', ver); setProp('stuAt', nowISO());
   });
 }
-function syncStudents(force) {
-  const key = prop('SYNC_KEY', '');
-  if (!key) return { ok: false, error: 'ยังไม่ได้ตั้ง Script property SYNC_KEY' };
-  const cur = prop('stuVer', '');
-  const useV = cur && !/^manual-/.test(cur) && force !== true;
-  const r = UrlFetchApp.fetch(CONF.COMPETENCY_URL + '/api/sync/students' + (useV ? '?v=' + encodeURIComponent(cur) : ''), { headers: { 'X-Sync-Key': key }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) return { ok: false, error: 'ระบบประเมินสมรรถนะตอบกลับ ' + r.getResponseCode() };
-  const j = parseJ(r.getContentText(), {});
-  if (j.unchanged) return { ok: true, unchanged: true };
-  if (!Array.isArray(j.students) || !j.students.length) return { ok: false, error: 'ระบบประเมินสมรรถนะยังไม่มีรายชื่อนักเรียน' };
-  const rows = j.students.filter(x => x && x[0] && x[3]).map(x => [str(x[0], 60), str(x[1], 40), int(x[2], 0), str(x[3], 120)]);
-  const ver = str(j.ver, 64) || rid(16);
-  if (ver === cur) return { ok: true, unchanged: true };
-  saveStudents_(rows, ver);
-  return { ok: true, count: rows.length };
-}
-
 /* ===================================================================== */
 /* Google Drive: โฟลเดอร์ตามหมวด / ปีการศึกษา                               */
 /* ===================================================================== */
@@ -414,6 +369,11 @@ function trashFiles_(ids) {
   const sh = sheet_('files');
   rows.forEach(r => sh.deleteRow(r._row));
 }
+function rateLimit_(key, max, sec) {
+  const k = 'rl:' + key + ':' + Math.floor(Date.now() / (sec * 1000)), n = int(CACHE().get(k), 0);
+  if (n >= max) fail(429, 'มีการส่งข้อมูลจำนวนมากในช่วงนี้ กรุณารอสักครู่แล้วลองใหม่');
+  CACHE().put(k, String(n + 1), sec + 60);
+}
 function fileMap_() { const m = {}; readAll_('files').forEach(r => { m[r.id] = r; }); return m; }
 
 /* ===================================================================== */
@@ -454,7 +414,7 @@ function attachFiles_(awardId, list, u, mgr, fmap) {
   return list.filter(f => { const m = fmap[f.id]; return m && (m.award_id === awardId || (!m.award_id && (String(m.created_by) === String(u.id) || mgr))); })
     .map(f => { const m = fmap[f.id]; const o = { id: f.id, n: m.name, t: m.type, s: m.size, w: m.w || 0, h: m.h || 0, th: 1, k: f.k }; if (f.cap) o.cap = f.cap; return o; });
 }
-const canEdit_ = (u, cfg, a) => isManager_(u, cfg) || String(a.created_by) === String(u.id) || !!cfg.teacherEditAll;
+const canEdit_ = (u, cfg) => isManager_(u, cfg); // ผู้ส่งข้อมูลไม่ได้เข้าสู่ระบบ → แก้/ลบได้เฉพาะผู้ดูแล
 
 /* ===================================================================== */
 /* ผู้ชมทั่วไป: ซ่อนข้อมูลตามตั้งค่า                                          */
@@ -549,7 +509,7 @@ function route_(req) {
       const pubCfg = Object.assign({}, cfg); if (!user) delete pubCfg.managers;
       out.cfg = pubCfg; out.groups = getGroups_();
       out.classes = parseJ(prop('classes', '[]'), []).map((name, i) => ({ id: i + 1, name }));
-      out.users = user ? users_().map(u => ({ id: u.id, username: u.username, full_name: u.full_name, role: isAdmin_(u) ? 'admin' : u.role, position: u.position, group_id: null, active: Number(u.active), source: 'portal' })) : [];
+      out.users = user ? users_().map(u => ({ id: u.id, username: u.username, full_name: u.full_name, role: isAdmin_(u) ? 'admin' : u.role, position: u.position, group_id: null, active: Number(u.active), source: 'local' })) : [];
     }
     if (user) {
       out.stuVer = prop('stuVer', ''); out.stuAt = prop('stuAt', '');
@@ -566,7 +526,45 @@ function route_(req) {
     return out;
   }
 
-  if (!user) fail(401, 'กรุณาเข้าสู่ระบบ');
+  /* ---------- ส่งข้อมูลได้โดยไม่ต้องเข้าสู่ระบบ ---------- */
+  const mgr0 = !!user && isManager_(user, cfg);
+  /* อัปโหลดไฟล์ (base64) → Drive โฟลเดอร์รอบันทึก */
+  if (path === '/api/files' && m === 'POST') {
+    if (!user) rateLimit_('up', 400, 3600);
+    const type = str(b.type, 60).toLowerCase();
+    if (!/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(type)) fail(400, 'รองรับเฉพาะรูปภาพ (JPG, PNG, WEBP, GIF) และ PDF');
+    const bytes = Utilities.base64Decode(String(b.data || ''));
+    if (!bytes.length || bytes.length > CONF.MAX_FILE) fail(413, 'ไฟล์ว่างหรือใหญ่เกิน 12 MB');
+    const name = str(b.name, 200) || 'file';
+    const file = pendingFolder_().createFile(Utilities.newBlob(bytes, type, name));
+    const shared = share_(file);
+    const row = { id: file.getId(), award_id: '', name, type, size: bytes.length, w: int(b.w, 0), h: int(b.h, 0), folder: '', created_by: user ? user.id : 'public', created_at: nowISO() };
+    withLock_(() => writeRows_('files', [row]));
+    return { id: row.id, n: name, t: type, s: row.size, w: row.w, h: row.h, th: 1, shared };
+  }
+  /* บันทึกผลงานใหม่: ผู้ดูแล = ตรวจสอบแล้วทันที · ผู้ใช้ทั่วไป = รอตรวจสอบ (ต้องระบุชื่อผู้ส่ง) */
+  if (path === '/api/awards' && m === 'POST') {
+    const submitter = str(b.submitter, 120);
+    if (!user) {
+      if (str(b.website, 50)) return { id: '', ok: true }; // ช่องดักโปรแกรมสแปม (คนมองไม่เห็น)
+      if (!submitter) fail(400, 'กรุณากรอกชื่อผู้ส่งข้อมูล');
+      rateLimit_('sub', 60, 600);
+    }
+    const a = cleanAward_(b, cfg), id = rid(12), ts = nowISO();
+    const who = user ? user.full_name : submitter + ' (ส่งผ่านเว็บ)';
+    return withLock_(() => {
+      const fmap = fileMap_();
+      const files = attachFiles_(id, a.files, user || { id: 'public' }, mgr0, fmap);
+      const cover = files.some(f => f.id === a.cover) ? a.cover : ((files.find(f => /^image\//.test(f.t)) || {}).id || '');
+      const rec = Object.assign({ id, deleted: 0, deleted_at: '' }, a, { files, cover, verified: mgr0 ? 1 : 0, verified_by: mgr0 ? user.full_name : '', pinned: 0,
+        created_by: user ? user.id : 'public', created_name: who, updated_name: who, created_at: ts, updated_at: ts });
+      saveAwards_([rec]);
+      placeFiles_(rec, fmap);
+      return { id, verified: rec.verified };
+    });
+  }
+
+  if (!user) fail(401, 'กรุณาเข้าสู่ระบบ (เฉพาะผู้ดูแลระบบ)');
   const mgr = isManager_(user, cfg), admin = isAdmin_(user);
   const needMgr = () => { if (!mgr) fail(403, 'เฉพาะผู้ดูแลระบบ / ผู้ดูแลงานเกียรติบัตร'); };
   const needAdmin = () => { if (!admin) fail(403, 'เฉพาะผู้ดูแลระบบ'); };
@@ -577,30 +575,41 @@ function route_(req) {
     const pw = b.pw || {};
     if (!/^[A-Za-z0-9+/]{22}==$/.test(pw.salt || '') || !/^[A-Za-z0-9+/]{43}=$/.test(pw.key || '')) fail(400, 'รูปแบบรหัสผ่านไม่ถูกต้อง');
     const hash = `pbkdf2s$${PW_ITER}$${pw.salt}$${sha256b64(Utilities.base64Decode(pw.key))}`;
-    let pushed = false;
-    try {
-      const r = UrlFetchApp.fetch(CONF.PORTAL_URL + '/api/sync/password', { method: 'post', contentType: 'application/json', headers: { 'X-Sync-Key': prop('SYNC_KEY', '') }, payload: JSON.stringify({ id: user.id, hash }), muteHttpExceptions: true });
-      pushed = r.getResponseCode() === 200 && !!parseJ(r.getContentText(), {}).ok;
-    } catch (e) { console.warn(e); }
-    if (!pushed) fail(502, 'บันทึกรหัสผ่านที่หน้าเว็บรวมไม่สำเร็จ กรุณาลองใหม่ หรือเปลี่ยนรหัสผ่านที่หน้าเว็บรวม');
     withLock_(() => { const row = findRow_('users', user.id); if (row) sheet_('users').getRange(row, SHEETS.users.indexOf('password_hash') + 1).setValue(hash); CACHE().remove('users'); });
     const u2 = Object.assign({}, user, { password_hash: hash });
-    return { ok: true, pushed, token: signToken_({ u: u2.id, h: fp_(hash), e: Date.now() + 12 * 36e5 }) };
+    return { ok: true, token: signToken_({ u: u2.id, h: fp_(hash), e: Date.now() + 12 * 36e5 }) };
   }
 
-  /* ----- อัปโหลดไฟล์ (base64) → Drive โฟลเดอร์รอบันทึก ----- */
-  if (path === '/api/files' && m === 'POST') {
-    const type = str(b.type, 60).toLowerCase();
-    if (!/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(type)) fail(400, 'รองรับเฉพาะรูปภาพ (JPG, PNG, WEBP, GIF) และ PDF');
-    const bytes = Utilities.base64Decode(String(b.data || ''));
-    if (!bytes.length || bytes.length > CONF.MAX_FILE) fail(413, 'ไฟล์ว่างหรือใหญ่เกิน 12 MB');
-    const name = str(b.name, 200) || 'file';
-    const file = pendingFolder_().createFile(Utilities.newBlob(bytes, type, name));
-    const shared = share_(file);
-    const row = { id: file.getId(), award_id: '', name, type, size: bytes.length, w: int(b.w, 0), h: int(b.h, 0), folder: '', created_by: user.id, created_at: nowISO() };
-    withLock_(() => writeRows_('files', [row]));
-    return { id: row.id, n: name, t: type, s: row.size, w: row.w, h: row.h, th: 1, shared };
+  /* ----- บัญชีผู้ดูแลระบบ ----- */
+  const pwHash_ = pw => {
+    if (!pw || !/^[A-Za-z0-9+/]{22}==$/.test(pw.salt || '') || !/^[A-Za-z0-9+/]{43}=$/.test(pw.key || '')) fail(400, 'รูปแบบรหัสผ่านไม่ถูกต้อง');
+    return `pbkdf2s$${PW_ITER}$${pw.salt}$${sha256b64(Utilities.base64Decode(pw.key))}`;
+  };
+  if (path === '/api/users' && m === 'POST') {
+    needAdmin();
+    const username = str(b.username, 60);
+    if (!/^[A-Za-z0-9_.@-]{3,60}$/.test(username)) fail(400, 'ชื่อผู้ใช้ใช้ได้เฉพาะ A-Z 0-9 . _ - @ (3 ตัวขึ้นไป)');
+    if (users_().some(u => String(u.username).toLowerCase() === username.toLowerCase())) fail(400, 'มีชื่อผู้ใช้นี้แล้ว');
+    const row = { id: 'u_' + rid(8), username, password_hash: pwHash_(b.pw), full_name: str(b.full_name, 160) || username, role: 'admin', position: str(b.position, 160) || 'ผู้ดูแลระบบ', active: 1, updated_at: nowISO() };
+    withLock_(() => { writeRows_('users', [row]); CACHE().remove('users'); bumpCfg_(); });
+    return { ok: true, id: row.id };
   }
+  if (seg[0] === 'users' && seg[1] && (m === 'DELETE' || seg[2] === 'password')) {
+    needAdmin();
+    const u = users_().find(x => String(x.id) === seg[1]);
+    if (!u) fail(404, 'ไม่พบบัญชีนี้');
+    if (m === 'DELETE') {
+      if (String(u.id) === String(user.id)) fail(400, 'ลบบัญชีของตัวเองไม่ได้');
+      if (users_().filter(x => Number(x.active) && isAdmin_(x)).length <= 1) fail(400, 'ต้องมีผู้ดูแลระบบอย่างน้อย 1 บัญชี');
+      withLock_(() => { const row = findRow_('users', u.id); if (row) sheet_('users').deleteRow(row); CACHE().remove('users'); bumpCfg_(); });
+      return { ok: true };
+    }
+    const hash = pwHash_(b.pw);
+    withLock_(() => { const row = findRow_('users', u.id); if (row) sheet_('users').getRange(row, SHEETS.users.indexOf('password_hash') + 1).setValue(hash); CACHE().remove('users'); });
+    return { ok: true };
+  }
+
+  /* ----- อัปโหลดไฟล์ (ย้ายไปก่อนตรวจเข้าสู่ระบบแล้ว) ----- */
   if (seg[0] === 'files' && seg[1] && m === 'DELETE') {
     const f = readAll_('files').find(r => r.id === seg[1]);
     if (!f) return { ok: true };
@@ -620,24 +629,11 @@ function route_(req) {
       return { ok: true, n: rows.length };
     });
   }
-  if (path === '/api/awards' && m === 'POST') {
-    const a = cleanAward_(b, cfg), id = rid(12), ts = nowISO();
-    return withLock_(() => {
-      const fmap = fileMap_();
-      const files = attachFiles_(id, a.files, user, mgr, fmap);
-      const cover = files.some(f => f.id === a.cover) ? a.cover : ((files.find(f => /^image\//.test(f.t)) || {}).id || '');
-      const rec = Object.assign({ id, deleted: 0, deleted_at: '' }, a, { files, cover, verified: mgr ? 1 : 0, verified_by: mgr ? user.full_name : '', pinned: 0,
-        created_by: user.id, created_name: user.full_name, updated_name: user.full_name, created_at: ts, updated_at: ts });
-      saveAwards_([rec]);
-      placeFiles_(rec, fmap);
-      return { id };
-    });
-  }
   if (seg[0] === 'awards' && seg[1] && seg[1] !== 'verify') {
     return withLock_(() => {
       const cur = getAward_(seg[1]);
       if (!cur || cur.deleted === 2) fail(404, 'ไม่พบผลงานนี้');
-      if (!canEdit_(user, cfg, cur)) fail(403, 'แก้ไขได้เฉพาะผลงานที่ตนเองบันทึก (หรือผู้ดูแลระบบ)');
+      if (!canEdit_(user, cfg)) fail(403, 'แก้ไข/ลบได้เฉพาะผู้ดูแลระบบ');
       const ts = nowISO();
       if (!seg[2] && m === 'PUT') {
         if (cur.deleted) fail(400, 'ผลงานนี้อยู่ในถังขยะ — กู้คืนก่อนแก้ไข');
@@ -711,8 +707,6 @@ function route_(req) {
       return { ok: true };
     });
   }
-  if (path === '/api/sync/users' && m === 'POST') { needMgr(); return syncUsers(); }
-  if (path === '/api/sync/students' && m === 'POST') { needMgr(); return syncStudents(true); }
   if (path === '/api/students/import' && m === 'POST') {
     needAdmin();
     const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 8000).map((r, i) => [str(r[0], 60) || 'm' + (i + 1), str(r[1], 40), int(r[2], 0), str(r[3], 120)]).filter(r => r[3]);
@@ -727,7 +721,7 @@ function route_(req) {
       files: { n: files.length, bytes: files.reduce((s, f) => s + (Number(f.size) || 0), 0), orphan: files.filter(f => !f.award_id).length },
       awards: { live: aw.filter(a => !a.deleted).length, trash: aw.filter(a => a.deleted === 1).length },
       store: 'drive', driveUrl: 'https://drive.google.com/drive/folders/' + CONF.ROOT_FOLDER_ID, sheetUrl: ss_().getUrl(),
-      studentsAt: prop('stuAt', ''), usersAt: prop('usersAt', ''), competency: !!prop('SYNC_KEY', ''), portal: !!prop('SYNC_KEY', ''),
+      studentsAt: prop('stuAt', ''), students: int(students_().length, 0),
       legacy: parseJ(prop('legacyReport', 'null'), null),
     };
   }
@@ -739,8 +733,6 @@ function route_(req) {
 /* ===================================================================== */
 /* งานอัตโนมัติ (ตั้งเวลาใน setup)                                           */
 /* ===================================================================== */
-function cronQuarter() { console.log('users', JSON.stringify(syncUsers())); }
-function cronHourly() { console.log('students', JSON.stringify(syncStudents())); }
 /** ถังขยะเกิน 30 วัน → ลบไฟล์ (ไปถังขยะของ Drive) + เหลือแถวสั้น · ไฟล์ที่อัปโหลดแต่ไม่ได้บันทึกเกิน 1 วัน → ลบ */
 function cleanup() {
   const old = new Date(Date.now() - 30 * 864e5).toISOString(), day = new Date(Date.now() - 864e5).toISOString();
@@ -778,12 +770,13 @@ function setup() {
   getCfg_().categories.forEach(c => catFolder_(c.id));
   // 3) ตั้งเวลาทำงานอัตโนมัติ
   ScriptApp.getProjectTriggers().filter(t => ['cronQuarter', 'cronHourly', 'cleanup'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('cronQuarter').timeBased().everyMinutes(15).create();
-  ScriptApp.newTrigger('cronHourly').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('cleanup').timeBased().atHour(3).everyDays(1).create();
-  // 4) ซิงค์ผู้ใช้ / นักเรียน ครั้งแรก
-  const u = syncUsers(), s = syncStudents(true);
-  const msg = `ติดตั้งเสร็จ\nฐานข้อมูล: ${ss.getUrl()}\nโฟลเดอร์ไฟล์: https://drive.google.com/drive/folders/${CONF.ROOT_FOLDER_ID}\nผู้ใช้: ${JSON.stringify(u)}\nนักเรียน: ${JSON.stringify(s)}`;
+  // 4) บัญชีผู้ดูแลระบบเริ่มต้น (ถ้ายังไม่มี) — admin / admin1234
+  if (!readAll_('users').length) {
+    writeRows_('users', [{ id: 'u_admin', username: 'admin', password_hash: DEFAULT_ADMIN_HASH, full_name: 'ผู้ดูแลระบบ', role: 'admin', position: 'ผู้ดูแลระบบ', active: 1, updated_at: nowISO() }]);
+    CACHE().remove('users'); bumpCfg_();
+  }
+  const msg = `ติดตั้งเสร็จ\nฐานข้อมูล: ${ss.getUrl()}\nโฟลเดอร์ไฟล์: https://drive.google.com/drive/folders/${CONF.ROOT_FOLDER_ID}\nบัญชีผู้ดูแล: admin / admin1234 (เปลี่ยนรหัสผ่านทันทีหลังเข้าสู่ระบบ)`;
   console.log(msg);
   return msg;
 }

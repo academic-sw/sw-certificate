@@ -68,12 +68,14 @@ const paintProg = it => { const el = $(`[data-fu="${it._u}"] .up-prog > i`); if 
 /* ---------- ฟอร์ม ---------- */
 function blankAward() {
   const t = termOf(todayISO());
-  return { title: '', target: 's', level: '', category: '', result: '', organizer: '', venue: '', date: todayISO(), year: t.year, sem: t.sem, group_id: D.me?.group_id || '', link: '', note: '' };
+  return { title: '', target: 's', level: '', category: '', result: '', organizer: '', venue: '', date: todayISO(), year: t.year, sem: t.sem, group_id: D.me?.group_id || '', link: '', note: '', submitter: (() => { try { return localStorage.getItem('cert_submitter') || ''; } catch { return ''; } })(), website: '' };
 }
 function personFromKey(key) {
   const [k, ...r] = String(key || '').split(':'), id = r.join(':');
-  if (k === 's') { const s = D.stuMap.get(id); return s ? { k: 's', id, n: s[3], c: s[1], no: s[2] } : null; }
-  if (k === 't') { const u = userById(id); return u ? { k: 't', id: String(u.id), n: u.full_name, c: u.position || '' } : null; }
+  if (k === 's') { const s = D.stuMap.get(id); if (s) return { k: 's', id, n: s[3], c: s[1], no: s[2] }; }
+  if (k === 't') { const u = userById(id); if (u) return { k: 't', id: String(u.id), n: u.full_name, c: u.position || '' }; }
+  const rec = D.byPerson.get(key);
+  if (rec?.length) { const p = rec[rec.length - 1].p; return { k: p.k, id: p.id, n: p.n, c: p.c || '', no: p.no }; }
   return null;
 }
 function initForm(params) {
@@ -89,7 +91,7 @@ function initForm(params) {
       cover = src.cover || '';
     } else { a.title = src.title; a.date = todayISO(); Object.assign(a, termOf(a.date)); }
   } else {
-    const me = userById(D.me.id);
+    const me = D.me && userById(D.me.id);
     if (me && me.username !== 'admin') people.push({ _u: nu(), k: 't', id: String(me.id), n: me.full_name, c: me.position || '', role: 'c' });
     const p = personFromKey(params.pk);
     if (p) { people.push({ ...p, _u: nu(), role: 'w' }); if (p.k === 't') { a.target = 't'; people = people.filter(x => x.role !== 'c' || x.id !== p.id); } }
@@ -150,6 +152,9 @@ function renderForm() {
     <datalist id="dl-venue">${prev('venue').map(v => `<option value="${esc(v)}">`).join('')}</datalist>
     <div class="grid gap-5 lg:grid-cols-3" id="fm">
       <div class="space-y-5 lg:col-span-2">
+        ${D.me ? '' : `<section class="card border-sky-200 bg-sky-50/60 p-4 sm:p-5 fade-in"><label class="lbl"><i class="fa-solid fa-user-pen text-sky-600"></i> ชื่อ-สกุลผู้ส่งข้อมูล <span class="req">*</span> <span class="text-xs font-normal text-slate-500">(ครูผู้บันทึก — ให้ผู้ดูแลติดต่อกลับได้)</span></label>
+          <input name="submitter" class="inp" maxlength="120" autocomplete="name" placeholder="เช่น นางสาวปวินดา ทรงมิตร" value="${esc(a.submitter || '')}">
+          <input name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true"></section>`}
         <section class="card p-4 sm:p-5 fade-in"><h3 class="mb-3 font-extrabold text-slate-800"><span class="mr-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs text-white">1</span> ผลงานนี้เป็นของใคร</h3>
           <div class="seg-pick grid-cols-1 sm:grid-cols-3" id="fm-target">${Object.entries(TARGET).map(([k, [t, i, col]]) => `<label class="${a.target === k ? 'on' : ''}"><input type="radio" name="target" value="${k}" ${a.target === k ? 'checked' : ''}><span class="ico" style="background:${col}"><i class="fa-solid ${i}"></i></span><span><b class="block text-sm text-slate-800">${t}</b><span class="text-[11px] text-slate-500">${k === 's' ? 'นักเรียนได้รับรางวัล' : k === 't' ? 'ครู/บุคลากรได้รับรางวัล' : 'รางวัลในนามโรงเรียน'}</span></span></label>`).join('')}</div></section>
 
@@ -164,7 +169,7 @@ function renderForm() {
               <div class="flex gap-2"><select name="sem" class="inp">${[[1, 'ภาคเรียนที่ 1'], [2, 'ภาคเรียนที่ 2'], [3, 'ภาคฤดูร้อน']].map(([v, t]) => `<option value="${v}" ${+a.sem === v ? 'selected' : ''}>${t}</option>`).join('')}</select><input type="number" name="year" class="inp w-28" min="2400" max="2700" value="${esc(a.year)}"></div></div>
             <div><label class="lbl">หน่วยงานที่จัด / มอบรางวัล</label><input name="organizer" list="dl-org" class="inp" maxlength="300" placeholder="เช่น สพม.สระบุรี" value="${esc(a.organizer)}"></div>
             <div><label class="lbl">สถานที่</label><input name="venue" list="dl-venue" class="inp" maxlength="300" value="${esc(a.venue)}"></div>
-            <div><label class="lbl flex items-center justify-between">กลุ่มสาระ / งานที่รับผิดชอบ${D.me.isAdmin ? '<button type="button" data-add="group" class="text-xs font-bold text-primary hover:underline"><i class="fa-solid fa-plus"></i> เพิ่ม</button>' : ''}</label><select name="group_id" class="inp"><option value="">— ไม่ระบุ —</option>${D.groups.map(g => `<option value="${g.id}" ${+a.group_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>
+            <div><label class="lbl flex items-center justify-between">กลุ่มสาระ / งานที่รับผิดชอบ${D.me?.isAdmin ? '<button type="button" data-add="group" class="text-xs font-bold text-primary hover:underline"><i class="fa-solid fa-plus"></i> เพิ่ม</button>' : ''}</label><select name="group_id" class="inp"><option value="">— ไม่ระบุ —</option>${D.groups.map(g => `<option value="${g.id}" ${+a.group_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>
             <div><label class="lbl">ลิงก์อ้างอิง (ถ้ามี)</label><input name="link" type="url" class="inp" maxlength="500" placeholder="https://..." value="${esc(a.link)}"></div>
             <div class="sm:col-span-2"><label class="lbl">รายละเอียดเพิ่มเติม</label><textarea name="note" rows="3" class="inp" maxlength="3000" placeholder="เช่น ได้คะแนน 92 คะแนน, ได้เป็นตัวแทนเข้าแข่งขันระดับภาค">${esc(a.note)}</textarea></div>
           </div></section>
@@ -242,27 +247,42 @@ function paintSide() {
     ${up ? `<p class="mb-3 rounded-xl bg-sky-50 p-2.5 text-xs font-bold text-sky-700"><i class="fa-solid fa-spinner fa-spin"></i> กำลังอัปโหลด ${up} ไฟล์...</p>` : ''}
     ${err ? `<p class="mb-3 rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700"><i class="fa-solid fa-triangle-exclamation"></i> อัปโหลดไม่สำเร็จ ${err} ไฟล์ (ลบออกแล้วลองใหม่)</p>` : ''}
     <button type="button" class="btn btn-primary hidden w-full !py-3 !text-base lg:flex" data-act="save" ${up ? 'disabled' : ''}><i class="fa-solid fa-floppy-disk"></i> ${FM.edit ? 'บันทึกการแก้ไข' : 'บันทึกผลงาน'}</button>
-    ${D.me.isManager ? '' : '<p class="mt-3 rounded-xl bg-amber-50 p-2.5 text-[11.5px] text-amber-800"><i class="fa-solid fa-circle-info"></i> ผลงานที่บันทึกจะอยู่ในสถานะ "รอตรวจสอบ" จนกว่าผู้ดูแลจะยืนยัน</p>'}`;
+    ${D.me?.isManager ? '' : '<p class="mt-3 rounded-xl bg-amber-50 p-2.5 text-[11.5px] text-amber-800"><i class="fa-solid fa-circle-info"></i> ข้อมูลที่ส่งจะแสดงบนเว็บหลังผู้ดูแลระบบตรวจสอบแล้ว · ส่งแล้วแก้ไขเองไม่ได้ (แจ้งผู้ดูแลระบบให้แก้)</p>'}`;
 }
 
 /* ---------- ค้นหารายชื่อ ---------- */
+/** ชื่อที่เคยบันทึกไว้ในผลงาน (ใช้แนะนำตอนพิมพ์ — ไม่ต้องมีรายชื่อจากระบบอื่น) */
+function knownPeople(kind) {
+  const out = new Map();
+  for (const [k, arr] of D.byPerson) {
+    const { a, p } = arr[arr.length - 1];
+    const isStu = p.k === 's' || (p.k === 'x' && a.target === 's' && p.role !== 'c');
+    if ((kind === 's') === isStu) out.set(k, p);
+  }
+  return [...out.values()];
+}
 function searchStudents(q) {
   const n = normName(q), cq = q.replace(/\s/g, '').replace(/^ม\.?/, '');
   if (!n) return [];
   const have = new Set(FM.people.map(pkey));
-  const out = [];
-  for (const s of D.students) {
+  const out = [], seen = new Set();
+  const pool = D.students.concat(knownPeople('s').filter(p => !(p.k === 's' && D.stuMap?.has(p.id))).map(p => [p.k === 's' ? p.id : '', p.c || '', p.no || 0, p.n, p.k]));
+  for (const s of pool) {
+    if (seen.has(s[3])) continue;
     const cls = String(s[1]).replace(/^ม\.?/, '');
-    if (normName(s[3]).includes(n) || (/\d/.test(cq) && cls === cq)) out.push(s);
+    if (normName(s[3]).includes(n) || (/\d/.test(cq) && cls === cq)) { out.push(s); seen.add(s[3]); }
     if (out.length >= 40) break;
   }
-  return out.map(s => ({ k: 's', id: s[0], n: s[3], c: s[1], no: s[2], dis: have.has('s:' + s[0]), html: `<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style="background:${avColor(s[3])}">${esc(initial(s[3]))}</span><span class="min-w-0 flex-1"><b class="block truncate">${esc(s[3])}</b><span class="text-xs text-slate-500">${esc(s[1])} เลขที่ ${s[2] || '-'}</span></span>` }));
+  return out.map(s => ({ k: s[0] ? 's' : 'x', id: s[0], n: s[3], c: s[1], no: s[2], dis: have.has(s[0] ? 's:' + s[0] : 'x:' + normName(s[3])), html: `<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style="background:${avColor(s[3])}">${esc(initial(s[3]))}</span><span class="min-w-0 flex-1"><b class="block truncate">${esc(s[3])}</b><span class="text-xs text-slate-500">${esc(s[1])} เลขที่ ${s[2] || '-'}</span></span>` }));
 }
 function searchUsers(q) {
   const n = normName(q); if (!n) return [];
   const have = new Set(FM.people.map(pkey));
-  return D.users.filter(u => u.active && u.username !== 'admin' && normName(u.full_name).includes(n)).slice(0, 20)
-    .map(u => ({ k: 't', id: String(u.id), n: u.full_name, c: u.position || '', dis: have.has('t:' + u.id), html: `<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style="background:${avColor(u.full_name)}">${esc(initial(u.full_name))}</span><span class="min-w-0 flex-1"><b class="block truncate">${esc(u.full_name)}</b><span class="text-xs text-slate-500">${esc(u.position || '')}</span></span>` }));
+  const pool = D.users.filter(u => u.active && u.username !== 'admin').map(u => ({ id: String(u.id), full_name: u.full_name, position: u.position || '', k: 't' }))
+    .concat(knownPeople('t').map(p => ({ id: p.k === 't' ? p.id : '', full_name: p.n, position: p.c || '', k: p.k === 't' ? 't' : 'x' })));
+  const seen = new Set();
+  return pool.filter(u => normName(u.full_name).includes(n) && !seen.has(u.full_name) && seen.add(u.full_name)).slice(0, 20)
+    .map(u => ({ k: u.k, id: u.id, n: u.full_name, c: u.position || '', dis: have.has(u.k === 't' ? 't:' + u.id : 'x:' + normName(u.full_name)), html: `<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style="background:${avColor(u.full_name)}">${esc(initial(u.full_name))}</span><span class="min-w-0 flex-1"><b class="block truncate">${esc(u.full_name)}</b><span class="text-xs text-slate-500">${esc(u.position || '')}</span></span>` }));
 }
 function bindAC(inp, box, source, onPick, onFree) {
   let items = [], hl = 0;
@@ -394,7 +414,7 @@ function bindForm() {
   const root = $('#fm');
   root.addEventListener('input', e => {
     const el = e.target, a = FM.a;
-    if (['title', 'organizer', 'venue', 'link', 'note'].includes(el.name)) { a[el.name] = el.value; FM.dirty = true; if (el.name === 'title') paintSide(); }
+    if (['title', 'organizer', 'venue', 'link', 'note', 'submitter', 'website'].includes(el.name)) { a[el.name] = el.value; FM.dirty = true; if (el.name === 'title') paintSide(); }
     if (el.name === 'year') { a.year = +el.value; FM.termManual = true; $('#fm-auto').textContent = ''; FM.dirty = true; }
   });
   root.addEventListener('change', e => {
@@ -465,7 +485,7 @@ window.addEventListener('beforeunload', e => { if (FM?.dirty && ['new', 'edit'].
 async function saveForm() {
   const a = FM.a, w = fW();
   if (FM.files.some(f => f.state === 'wait' || f.state === 'up')) return toast('รออัปโหลดไฟล์ให้เสร็จก่อน', 'info');
-  const miss = !a.title.trim() ? 'ชื่อผลงาน' : !a.level ? 'ระดับ' : !a.category ? 'ประเภทผลงาน' : !a.date ? 'วันที่' : (a.target !== 'o' && !w.length) ? 'ผู้ได้รับรางวัล' : '';
+  const miss = !D.me && !String(a.submitter || '').trim() ? 'ชื่อผู้ส่งข้อมูล' : !a.title.trim() ? 'ชื่อผลงาน' : !a.level ? 'ระดับ' : !a.category ? 'ประเภทผลงาน' : !a.date ? 'วันที่' : (a.target !== 'o' && !w.length) ? 'ผู้ได้รับรางวัล' : '';
   if (miss) { Swal.fire({ icon: 'warning', title: 'ข้อมูลยังไม่ครบ', text: `กรุณาระบุ ${miss}` }); return; }
   if (!FM.edit) {
     const t = normName(a.title), dup = D.list.find(x => normName(x.title) === t && x.date === a.date && x.people.some(p => w.some(q => pkey(q) === pkey(p))));
@@ -484,13 +504,19 @@ async function saveForm() {
   });
   if (!r) return;
   FM.dirty = false;
+  if (!D.me) try { localStorage.setItem('cert_submitter', String(FM.a.submitter || '').trim()); } catch { }
+  if (!D.me && !r.verified && cfg().publicVerifiedOnly) {
+    await Swal.fire({ icon: 'success', title: 'ส่งข้อมูลเรียบร้อยแล้ว', html: 'ขอบคุณครับ ผลงานจะแสดงบนเว็บ<b>หลังผู้ดูแลระบบตรวจสอบ</b><br>ถ้าต้องการแก้ไข กรุณาแจ้งผู้ดูแลระบบ', confirmButtonText: 'บันทึกผลงานอื่นต่อ', showDenyButton: true, denyButtonText: 'กลับหน้าแรก', confirmButtonColor: primary() })
+      .then(x => { location.hash = x.isConfirmed ? '#/new?t=' + Date.now() : '#/home'; });
+    return;
+  }
   Swal.fire({ icon: 'success', title: FM.edit ? 'บันทึกการแก้ไขแล้ว' : 'บันทึกผลงานแล้ว', timer: 1400, showConfirmButton: false });
   if (!FM.edit && lvl(a.level).w >= 5) confetti(90);
   location.hash = '#/view?id=' + r.id;
 }
 
 function formView(params) {
-  if (D.me.viewas) { $('#view').innerHTML = empty('fa-eye', 'โหมดดูอย่างเดียว', 'บันทึกหรือแก้ไขข้อมูลไม่ได้'); return; }
+  if (D.me?.viewas) { $('#view').innerHTML = empty('fa-eye', 'โหมดดูอย่างเดียว', 'บันทึกหรือแก้ไขข้อมูลไม่ได้'); return; }
   if (params.id) { const a = D.awards.get(params.id); if (!a || a.deleted) { $('#view').innerHTML = empty('fa-circle-question', 'ไม่พบผลงานนี้'); return; } if (!canEdit(a)) { $('#view').innerHTML = empty('fa-lock', 'ไม่มีสิทธิ์แก้ไข', 'แก้ไขได้เฉพาะผลงานที่ตนเองบันทึก หรือผู้ดูแลระบบ'); return; } }
   initForm(params);
   renderForm();

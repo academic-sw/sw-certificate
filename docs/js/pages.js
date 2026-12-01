@@ -118,7 +118,7 @@ function computeStats(list) {
 const rankStudents = st => [...st.pts.entries()].filter(([, v]) => v.stu).map(([k, v]) => ({ k, ...v })).sort((a, b) => b.pts - a.pts || b.n - a.n);
 const personHref = k => `#/person?key=${encodeURIComponent(k)}`;
 /** ลิงก์ไปแฟ้มสะสมผลงาน — ผู้ชมทั่วไปไม่มีลิงก์ (ต้องเข้าสู่ระบบ) */
-const plink = k => (D.me ? `href="${personHref(k)}"` : '');
+const plink = k => `href="${personHref(k)}"`;
 const kpi = (icon, label, val, color, sub = '') => `<div class="card relative overflow-hidden p-4 fade-in"><span class="absolute -right-3 -top-3 text-6xl opacity-[.07]" style="color:${color}"><i class="fa-solid ${icon}"></i></span>
   <span class="mb-2 flex h-10 w-10 items-center justify-center rounded-xl text-white shadow" style="background:${color}"><i class="fa-solid ${icon}"></i></span>
   <p class="text-xs font-bold text-slate-500">${label}</p><p class="text-2xl font-extrabold text-slate-800"><span data-count="${val}">0</span></p>${sub ? `<p class="text-[11px] text-slate-400">${sub}</p>` : ''}</div>`;
@@ -148,18 +148,19 @@ VIEWS.home = {
           <div><p class="text-sm font-semibold text-white/85">${esc(c.schoolName)}</p>
             <h2 class="text-2xl font-extrabold leading-tight sm:text-3xl">${esc(c.systemTitle)}</h2>
             <p class="mt-1 text-sm text-white/85">ความภาคภูมิใจของนักเรียน ครู และโรงเรียน${c.curYear ? ` · ภาคเรียนที่ ${termLabel(c.curSem, c.curYear)}` : ''}</p>
-            <div class="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start"><a href="#/awards" class="btn btn-white"><i class="fa-solid fa-magnifying-glass"></i> ค้นหาผลงาน</a><button onclick="App.login()" class="btn btn-glass"><i class="fa-solid fa-right-to-bracket"></i> เข้าสู่ระบบ (ครู)</button></div></div>
+            <div class="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start"><a href="#/new" class="btn btn-white"><i class="fa-solid fa-plus"></i> บันทึกผลงาน</a><a href="#/awards" class="btn btn-glass"><i class="fa-solid fa-magnifying-glass"></i> ค้นหาผลงาน</a><a href="#/hall" class="btn btn-glass"><i class="fa-solid fa-crown"></i> ทำเนียบเกียรติยศ</a></div></div>
         </div>`;
     S.dash.recentN = S.dash.recentN || STEP;
     $('#view').innerHTML = `
       <section class="grad-hero relative mb-5 overflow-hidden rounded-[1.6rem] p-5 text-white shadow-xl sm:p-7 fade-in">${sparks}
         <i class="fa-solid fa-trophy float-y pointer-events-none absolute -bottom-6 right-4 text-[9rem] text-white/15 sm:right-10 sm:text-[12rem]"></i><div class="relative grid items-center gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">${hero}<div id="hero-slides"></div></div></section>
+      ${u?.defaultPw ? `<a href="#/account" class="card mb-5 flex items-center gap-3 border-rose-200 bg-rose-50 p-3.5 fade-in"><span class="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500 text-white"><i class="fa-solid fa-key"></i></span><div class="flex-1"><p class="font-extrabold text-rose-900">ยังใช้รหัสผ่านเริ่มต้น (admin1234)</p><p class="text-xs text-rose-700">กดที่นี่เพื่อเปลี่ยนรหัสผ่านทันที — ใครรู้รหัสนี้จะแก้/ลบข้อมูลได้</p></div><i class="fa-solid fa-chevron-right text-rose-500"></i></a>` : ''}
       ${u?.isManager && D.pending ? `<a href="#/verify" class="card mb-5 flex items-center gap-3 border-amber-200 bg-amber-50 p-3.5 fade-in"><span class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-white"><i class="fa-solid fa-list-check"></i></span><div class="flex-1"><p class="font-extrabold text-amber-900">มีผลงานรอตรวจสอบ ${nf(D.pending)} รายการ</p><p class="text-xs text-amber-700">กดเพื่อไปหน้าตรวจสอบผลงาน</p></div><i class="fa-solid fa-chevron-right text-amber-500"></i></a>` : ''}
       <div class="card mb-5 flex flex-wrap items-center gap-2 p-3 sm:p-4 fade-in" id="dash-f">
         <span class="mr-1 flex items-center gap-2 text-sm font-bold text-slate-600"><i class="fa-solid fa-filter text-primary"></i> แสดงข้อมูล</span>${filterFields(S.dash, ['year', 'sem', 'target'])}
         <span class="ml-auto text-xs text-slate-400"><i class="fa-solid fa-bolt text-amber-400"></i> อัปเดตล่าสุด ${lastPull ? ago(new Date(lastPull).toISOString()) : '-'}</span></div>
       <div id="dash-body"></div>
-      ${u ? `<div class="card mt-5 p-4 sm:p-5 fade-in"><h3 class="mb-4 font-extrabold text-slate-800"><i class="fa-solid fa-grip text-primary"></i> เมนูทั้งหมด</h3><div class="grid grid-cols-4 gap-x-2 gap-y-5 sm:grid-cols-6 lg:grid-cols-9 xl:grid-cols-12">${menuTiles(false)}</div></div>` : ''}`;
+      <div class="card mt-5 p-4 sm:p-5 fade-in"><h3 class="mb-4 font-extrabold text-slate-800"><i class="fa-solid fa-grip text-primary"></i> เมนูทั้งหมด</h3><div class="grid grid-cols-4 gap-x-2 gap-y-5 sm:grid-cols-6 lg:grid-cols-9 xl:grid-cols-12">${menuTiles(false)}</div></div>`;
     bindFilters($('#dash-f'), S.dash, () => { S.dash.highN = STEP; S.dash.recentN = STEP; this.body(); });
     $('#view').onclick = e => {
       const m = e.target.closest('[data-more]'), l = e.target.closest('[data-less]');
@@ -227,7 +228,7 @@ VIEWS.home = {
         <div class="card p-4 sm:p-5"><h3 class="mb-2 font-extrabold text-slate-800"><i class="fa-solid fa-people-group text-primary"></i> รางวัลของนักเรียนแยกตามระดับชั้น</h3><div class="h-64"><canvas id="ch-cls"></canvas></div></div>
         <div class="card p-4 sm:p-5"><h3 class="mb-2 font-extrabold text-slate-800"><i class="fa-solid fa-chart-line text-primary"></i> เปรียบเทียบแต่ละปีการศึกษา</h3><div class="h-64"><canvas id="ch-year"></canvas></div></div></div>
       <div class="mt-4 grid gap-4 lg:grid-cols-2">
-        <div class="card p-4 sm:p-5"><div class="mb-3 flex items-center justify-between"><h3 class="font-extrabold text-slate-800"><i class="fa-solid fa-crown text-amber-500"></i> นักเรียนคะแนนเกียรติยศสูงสุด</h3>${D.me ? '<a href="#/hall" class="text-xs font-bold text-primary">ดูทั้งหมด →</a>' : ''}</div>
+        <div class="card p-4 sm:p-5"><div class="mb-3 flex items-center justify-between"><h3 class="font-extrabold text-slate-800"><i class="fa-solid fa-crown text-amber-500"></i> นักเรียนคะแนนเกียรติยศสูงสุด</h3><a href="#/hall" class="text-xs font-bold text-primary">ดูทั้งหมด →</a></div>
           ${ranked.length ? ranked.map((x, i) => `<a ${plink(x.k)} class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50"><span class="w-6 text-center text-sm font-extrabold ${i < 3 ? 'text-amber-500' : 'text-slate-400'}">${i < 3 ? '<i class="fa-solid fa-crown"></i>' : i + 1}</span><span class="flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold text-white" style="background:${avColor(x.p.n)}">${esc(initial(x.p.n))}</span><div class="min-w-0 flex-1"><p class="truncate text-sm font-bold text-slate-800">${esc(x.p.n)}</p><p class="text-xs text-slate-500">${esc(x.p.c || '')} · ${x.n} รางวัล</p></div><span class="badge tb1">${nf(x.pts)} คะแนน</span></a>`).join('') : '<p class="py-6 text-center text-sm text-slate-400">ยังไม่มีข้อมูล</p>'}</div>
         <div class="card p-4 sm:p-5"><h3 class="mb-3 font-extrabold text-slate-800"><i class="fa-solid fa-person-chalkboard text-primary"></i> ครูผู้ฝึกสอน / ควบคุมมากที่สุด</h3>
           ${coachTop.length ? coachTop.map(([k, x], i) => `<a ${plink(k)} class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50"><span class="w-6 text-center text-sm font-extrabold text-slate-400">${i + 1}</span><span class="flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold text-white" style="background:${avColor(x.p.n)}">${esc(initial(x.p.n))}</span><div class="min-w-0 flex-1"><p class="truncate text-sm font-bold text-slate-800">${esc(x.p.n)}</p></div><span class="badge bg-primary-light text-primary">${x.n} รายการ</span></a>`).join('') : '<p class="py-6 text-center text-sm text-slate-400">ยังไม่มีข้อมูลครูผู้ฝึกสอน</p>'}</div></div>
@@ -359,7 +360,7 @@ VIEWS.view = {
           ${canPin() ? `<button class="btn ${a.pinned ? 'btn-gold' : 'btn-ghost'} btn-sm" data-act="pin"><i class="fa-solid fa-thumbtack"></i> ${a.pinned ? 'เลิกปักหมุด' : 'ปักหมุด'}</button>` : ''}
           <button class="btn btn-ghost btn-sm" data-act="link"><i class="fa-solid fa-link"></i> คัดลอกลิงก์</button>
           <button class="btn btn-ghost btn-sm" data-act="print"><i class="fa-solid fa-print"></i> พิมพ์</button>
-          ${!D.me || D.me.viewas ? '' : `<a class="btn btn-ghost btn-sm" href="#/new?copy=${a.id}"><i class="fa-solid fa-copy"></i> คัดลอกเป็นรายการใหม่</a>`}
+          ${D.me?.viewas ? '' : `<a class="btn btn-ghost btn-sm" href="#/new?copy=${a.id}"><i class="fa-solid fa-copy"></i> คัดลอกเป็นรายการใหม่</a>`}
           ${ed ? `<a class="btn btn-soft btn-sm" href="#/edit?id=${a.id}"><i class="fa-solid fa-pen"></i> แก้ไข</a><button class="btn btn-danger btn-sm" data-act="del"><i class="fa-solid fa-trash"></i> ลบ</button>` : ''}</div></div>
       <section class="relative mb-5 overflow-hidden rounded-[1.6rem] text-white shadow-xl fade-in" style="background:linear-gradient(135deg,#0f172a,${l.color})">
         ${cv ? `<img src="${fileUrl(cv, 1)}" class="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-md" alt="">` : ''}
@@ -375,7 +376,7 @@ VIEWS.view = {
           ${w.length ? `<div class="card overflow-hidden fade-in"><div class="flex items-center justify-between border-b border-slate-100 px-4 py-3"><h3 class="font-extrabold text-slate-800"><i class="fa-solid fa-award text-amber-500"></i> ผู้ได้รับรางวัล (${w.length})</h3></div>
             <div class="divide-y divide-slate-100">${w.map(p => { const pf = a.files.filter(f => p.f?.includes(f.id)); return `<div class="flex flex-wrap items-center gap-3 px-4 py-2.5">
               <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold text-white" style="background:${avColor(p.n)}">${esc(initial(p.n))}</span>
-              <a ${plink(pkey(p))} class="min-w-0 flex-1 ${D.me ? 'hover:underline' : ''}"><p class="truncate font-bold text-slate-800">${esc(p.n)}</p><p class="text-xs text-slate-500">${p.k === 's' ? 'นักเรียน' : p.k === 't' ? 'ครู/บุคลากร' : 'บุคคลอื่น'}${p.c ? ' · ' + esc(p.c) : ''}${p.note ? ' · ' + esc(p.note) : ''}</p></a>
+              <a ${plink(pkey(p))} class="min-w-0 flex-1 hover:underline"><p class="truncate font-bold text-slate-800">${esc(p.n)}</p><p class="text-xs text-slate-500">${p.k === 's' ? 'นักเรียน' : p.k === 't' ? 'ครู/บุคลากร' : 'บุคคลอื่น'}${p.c ? ' · ' + esc(p.c) : ''}${p.note ? ' · ' + esc(p.note) : ''}</p></a>
               ${resBadge(a, p)}<div class="flex gap-1">${pf.map(f => `<button data-lb="${a.files.indexOf(f)}" class="h-10 w-12 overflow-hidden rounded-lg border border-slate-200">${isImg(f) ? `<img src="${fileUrl(f.id, 1)}" class="h-full w-full object-cover" loading="lazy" alt="">` : '<span class="flex h-full items-center justify-center bg-rose-50 text-rose-500"><i class="fa-solid fa-file-pdf"></i></span>'}</button>`).join('')}</div></div>`; }).join('')}</div></div>` : ''}
           <div class="card p-4 sm:p-5 fade-in"><h3 class="mb-3 font-extrabold text-slate-800"><i class="fa-solid fa-images text-primary"></i> เกียรติบัตรและไฟล์แนบ (${a.files.length})</h3>
             ${imgs.length ? `<div class="masonry !columns-2 sm:!columns-3">${imgs.map(f => `<a href="javascript:void 0" data-lb="${a.files.indexOf(f)}"><img src="${fileUrl(f.id, 1)}" loading="lazy" alt=""><span class="cap">${esc(items[a.files.indexOf(f)].sub)}</span></a>`).join('')}</div>` : ''}
@@ -551,7 +552,7 @@ VIEWS.person = {
     const byYear = {}; P.recs.forEach(x => (byYear[x.a.year] = byYear[x.a.year] || []).push(x));
     $('#view').innerHTML = `
       <div class="mb-3 flex flex-wrap items-center gap-2 fade-in"><a href="#/people" class="btn btn-ghost btn-sm"><i class="fa-solid fa-arrow-left"></i> รายชื่อทั้งหมด</a>
-        <div class="ml-auto flex flex-wrap gap-2">${D.me.viewas || P.k === 'x' ? '' : `<a href="#/new?pk=${encodeURIComponent(P.key)}" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus"></i> เพิ่มผลงานให้คนนี้</a>`}
+        <div class="ml-auto flex flex-wrap gap-2">${D.me?.viewas ? '' : `<a href="#/new?pk=${encodeURIComponent(P.key)}" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus"></i> เพิ่มผลงานให้คนนี้</a>`}
         <button class="btn btn-gold btn-sm" data-act="print" ${P.recs.length ? '' : 'disabled'}><i class="fa-solid fa-book-open"></i> พิมพ์แฟ้มสะสมผลงาน</button>
         <button class="btn btn-ghost btn-sm" data-act="csv" ${P.recs.length ? '' : 'disabled'}><i class="fa-solid fa-file-csv text-emerald-600"></i> CSV</button></div></div>
       <section class="grad-hero relative mb-5 overflow-hidden rounded-[1.6rem] p-5 text-white shadow-xl sm:p-7 fade-in">

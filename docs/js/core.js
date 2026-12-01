@@ -378,24 +378,23 @@ const VIEWS = {};
 const MENU = [
   { id: 'home', label: 'แดชบอร์ด', short: 'หน้าแรก', icon: 'fa-gauge-high', pub: true },
   { id: 'awards', label: 'ค้นหาผลงาน', short: 'ผลงาน', icon: 'fa-magnifying-glass', pub: true },
-  { id: 'new', label: 'บันทึกผลงาน', short: 'บันทึก', icon: 'fa-circle-plus', write: true },
-  { id: 'mine', label: 'ผลงานของฉัน', short: 'ของฉัน', icon: 'fa-user-check' },
-  { id: 'people', label: 'แฟ้มสะสมผลงานรายบุคคล', short: 'รายบุคคล', icon: 'fa-id-card-clip' },
-  { id: 'gallery', label: 'คลังเกียรติบัตร', short: 'คลังภาพ', icon: 'fa-images' },
-  { id: 'hall', label: 'ทำเนียบเกียรติยศ', short: 'เกียรติยศ', icon: 'fa-crown' },
-  { id: 'reports', label: 'รายงานสรุป', short: 'รายงาน', icon: 'fa-file-lines' },
+  { id: 'new', label: 'บันทึกผลงาน', short: 'บันทึก', icon: 'fa-circle-plus', write: true, pub: true },
+  { id: 'people', label: 'แฟ้มสะสมผลงานรายบุคคล', short: 'รายบุคคล', icon: 'fa-id-card-clip', pub: true },
+  { id: 'gallery', label: 'คลังเกียรติบัตร', short: 'คลังภาพ', icon: 'fa-images', pub: true },
+  { id: 'hall', label: 'ทำเนียบเกียรติยศ', short: 'เกียรติยศ', icon: 'fa-crown', pub: true },
+  { id: 'reports', label: 'รายงานสรุป', short: 'รายงาน', icon: 'fa-file-lines', pub: true },
   { id: 'verify', label: 'ตรวจสอบผลงาน', short: 'ตรวจสอบ', icon: 'fa-list-check', sec: 'admin', mgr: true, badge: true },
-  { id: 'students', label: 'รายชื่อนักเรียน', short: 'นักเรียน', icon: 'fa-user-graduate', sec: 'admin', mgr: true },
-  { id: 'users', label: 'ผู้ใช้งาน', short: 'ผู้ใช้', icon: 'fa-users-gear', sec: 'admin', mgr: true },
+  { id: 'students', label: 'รายชื่อนักเรียน (ไม่บังคับ)', short: 'นักเรียน', icon: 'fa-user-graduate', sec: 'admin', mgr: true },
+  { id: 'users', label: 'บัญชีผู้ดูแลระบบ', short: 'ผู้ดูแล', icon: 'fa-users-gear', sec: 'admin', admin: true },
   { id: 'trash', label: 'ถังขยะ', short: 'ถังขยะ', icon: 'fa-trash-can-arrow-up', sec: 'admin', mgr: true },
   { id: 'storage', label: 'พื้นที่จัดเก็บ / สำรองข้อมูล', short: 'สำรอง', icon: 'fa-database', sec: 'admin', mgr: true },
   { id: 'settings', label: 'ตั้งค่าระบบ', short: 'ตั้งค่า', icon: 'fa-sliders', sec: 'admin', admin: true },
-  { id: 'account', label: 'บัญชีของฉัน', short: 'บัญชี', icon: 'fa-user-gear', sec: 'me' },
+  { id: 'account', label: 'เปลี่ยนรหัสผ่าน', short: 'รหัสผ่าน', icon: 'fa-key', sec: 'me' },
 ];
 const HIDDEN_VIEWS = ['view', 'edit', 'person'];
 const ICON_COLORS = ['#059669', '#0284c7', '#e11d48', '#7c3aed', '#d97706', '#db2777', '#ca8a04', '#0d9488', '#4f46e5', '#0891b2', '#475569', '#be123c', '#65a30d', '#64748b', '#2563eb'];
 /** ผู้ชมทั่วไป (ไม่ได้เข้าสู่ระบบ) ใช้ได้เฉพาะเมนู pub + หน้ารายละเอียดผลงาน เมื่อแอดมินเปิด "ดูได้โดยไม่ต้องเข้าสู่ระบบ" (D.loaded) */
-const PUBLIC_HIDDEN = ['view'];
+const PUBLIC_HIDDEN = ['view', 'person'];
 const isPublic = () => !D.me && D.loaded;
 const allowed = m => (D.me ? (!m.mgr || D.me.isManager) && (!m.admin || D.me.isAdmin) && (!m.write || !D.me.viewas) : !!m.pub && D.loaded);
 const myMenu = () => MENU.filter(allowed);
@@ -422,36 +421,29 @@ function renderShell() {
   const u = D.me, pub = isPublic();
   $('#topbar').classList.toggle('hidden', !u && !pub);
   $('#dock').classList.toggle('hidden', !u && !pub);
-  $('#top-menu').classList.toggle('hidden', !u);
+  $('#top-menu').classList.toggle('hidden', !u && !pub);
   $('#top-login').classList.toggle('hidden', !!u);
   $('#top-user').classList.toggle('hidden', !u);
-  if (!u) {
-    App.sheet(false);
-    if (!pub) return;
-    // ผู้ชมทั่วไป: เมนูหน้าแรก + ค้นหาผลงาน + ปุ่มเข้าสู่ระบบ
-    const cur = S.view;
-    $('#top-nav').innerHTML = myMenu().map(m => `<a href="#/${m.id}" class="top-link ${cur === m.id ? 'active' : ''}"><i class="fa-solid ${m.icon} text-[13px]"></i>${m.label}</a>`).join('');
-    $('#dock-items').innerHTML = myMenu().map(m => `<a href="#/${m.id}" class="dock-item flex flex-1 items-center justify-center text-slate-500 ${cur === m.id ? 'active' : ''}" aria-label="${m.label}"><span class="dock-ico flex h-[2rem] w-[2.6rem] items-center justify-center rounded-full"><i class="fa-solid ${m.icon} text-[16px]"></i></span></a>`).join('')
-      + `<button onclick="App.login()" class="dock-item flex flex-1 items-center justify-center text-primary" aria-label="เข้าสู่ระบบ"><span class="dock-ico flex h-[2rem] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold whitespace-nowrap"><i class="fa-solid fa-right-to-bracket"></i>เข้าสู่ระบบ</span></button>`;
-    return;
-  }
+  if (!u && !pub) { App.sheet(false); return; }
   const items = myMenu();
-  const cur = HIDDEN_VIEWS.includes(S.view) ? '' : S.view;
+  const cur = HIDDEN_VIEWS.includes(S.view) ? '' : S.view; // ผู้ชมทั่วไป: เมนูเดียวกัน (เฉพาะ pub) · ไม่มีเมนูผู้ดูแล
   const badge = m => (m.badge ? '<span data-badge class="nav-badge hidden"></span>' : '');
   const link = m => `<a href="#/${m.id}" class="top-link ${cur === m.id ? 'active' : ''}"><i class="fa-solid ${m.icon} text-[13px]"></i><span class="2xl:hidden">${m.short}</span><span class="hidden 2xl:inline">${m.label}</span></a>`;
   const ddItem = m => `<a href="#/${m.id}" class="nav-item ${cur === m.id ? 'active' : ''}"><span class="nav-ico"><i class="fa-solid ${m.icon}"></i></span>${m.label}${badge(m)}</a>`;
   const main = items.filter(m => !m.sec), admin = items.filter(m => m.sec === 'admin'), mine = items.filter(m => m.sec === 'me');
   $('#top-nav').innerHTML = main.map(link).join('') + (admin.length ? `<details class="top-dd relative"><summary class="top-link ${admin.some(m => m.id === cur) ? 'active' : ''}"><i class="fa-solid fa-shield-halved text-[13px]"></i>ผู้ดูแลระบบ<span data-badge class="nav-badge hidden"></span><i class="fa-solid fa-chevron-down text-[10px] opacity-70"></i></summary>
     <div class="dd-panel grid gap-0.5 sm:w-[30rem] sm:grid-cols-2">${admin.map(ddItem).join('')}</div></details>` : '');
+  if (u) {
   const roleTxt = u.isAdmin ? '<i class="fa-solid fa-shield-halved text-amber-500"></i> ผู้ดูแลระบบ' : u.isManager ? '<i class="fa-solid fa-star text-amber-500"></i> ผู้ดูแลงานเกียรติบัตร' : esc(u.position || 'ครู');
   $('#top-user').innerHTML = `<summary class="flex cursor-pointer list-none items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-slate-100"><span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-white">${esc(initial(u.full_name))}</span>
       <span class="hidden min-w-0 max-w-[11rem] text-left leading-tight md:block"><span class="block truncate text-sm font-extrabold text-slate-800">${esc(u.full_name)}</span><span class="block truncate text-[11px] font-semibold text-slate-500">${roleTxt}</span></span><i class="fa-solid fa-chevron-down hidden text-[10px] text-slate-400 md:block"></i></summary>
     <div class="dd-panel"><div class="mb-1 border-b border-slate-100 px-3 pb-2 pt-1 md:hidden"><p class="truncate text-sm font-extrabold text-slate-800">${esc(u.full_name)}</p><p class="text-[11px] text-slate-500">${roleTxt}</p></div>
       ${mine.map(ddItem).join('')}
       <button onclick="App.logout()" class="nav-item w-full text-rose-500 hover:!bg-rose-50 hover:!text-rose-600"><span class="nav-ico !bg-rose-50 !text-rose-500"><i class="fa-solid fa-right-from-bracket"></i></span>ออกจากระบบ</button></div>`;
+  }
   const d = id => MENU.find(m => m.id === id);
   const dk = m => `<a href="#/${m.id}" class="dock-item flex flex-1 items-center justify-center text-slate-500 ${cur === m.id ? 'active' : ''}" title="${m.label}" aria-label="${m.label}"><span class="dock-ico flex h-[2rem] w-[2.6rem] items-center justify-center rounded-full transition"><i class="fa-solid ${m.icon} text-[16px]"></i></span></a>`;
-  $('#dock-items').innerHTML = dk(d('home')) + dk(d('awards')) + (u.viewas ? dk(d('people')) : `<a href="#/new" class="flex flex-1 items-center justify-center" aria-label="บันทึกผลงาน"><span class="dock-plus flex items-center justify-center"><i class="fa-solid fa-plus text-lg"></i></span></a>`) + dk(d('gallery')) +
+  $('#dock-items').innerHTML = dk(d('home')) + dk(d('awards')) + (u?.viewas ? dk(d('people')) : `<a href="#/new" class="flex flex-1 items-center justify-center" aria-label="บันทึกผลงาน"><span class="dock-plus flex items-center justify-center"><i class="fa-solid fa-plus text-lg"></i></span></a>`) + dk(d('gallery')) +
     `<button onclick="App.sheet(true)" class="dock-item flex flex-1 items-center justify-center text-slate-500" aria-label="เมนูทั้งหมด"><span class="dock-ico relative flex h-[2rem] w-[2.6rem] items-center justify-center rounded-full"><i class="fa-solid fa-grip text-[16px]"></i><span data-badge class="dot-badge hidden"></span></span></button>`;
   $('#app-sheet-grid').innerHTML = menuTiles(true);
   paintBadges();
@@ -459,7 +451,8 @@ function renderShell() {
 function menuTiles(inSheet) {
   const close = inSheet ? ' onclick="App.sheet(false)"' : '';
   return myMenu().map((m, i) => `<a href="#/${m.id}"${close} class="group flex flex-col items-center gap-1.5 text-center"><span class="relative flex h-14 w-14 items-center justify-center rounded-2xl text-xl text-white shadow-md transition group-hover:-translate-y-1 group-hover:shadow-lg" style="background:${ICON_COLORS[i % ICON_COLORS.length]}"><i class="fa-solid ${m.icon}"></i>${m.badge ? '<span data-badge class="dot-badge hidden"></span>' : ''}</span><span class="text-[11px] font-semibold leading-tight text-slate-600 sm:text-xs">${inSheet ? m.short : m.label}</span></a>`).join('') +
-    `<button onclick="${inSheet ? 'App.sheet(false);' : ''}App.logout()" class="group flex flex-col items-center gap-1.5"><span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500 text-xl text-white shadow-md transition group-hover:-translate-y-1"><i class="fa-solid fa-right-from-bracket"></i></span><span class="text-[11px] font-semibold text-slate-600 sm:text-xs">ออกจากระบบ</span></button>`;
+    (D.me ? `<button onclick="${inSheet ? 'App.sheet(false);' : ''}App.logout()" class="group flex flex-col items-center gap-1.5"><span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500 text-xl text-white shadow-md transition group-hover:-translate-y-1"><i class="fa-solid fa-right-from-bracket"></i></span><span class="text-[11px] font-semibold text-slate-600 sm:text-xs">ออกจากระบบ</span></button>`
+      : `<button onclick="${inSheet ? 'App.sheet(false);' : ''}App.login()" class="group flex flex-col items-center gap-1.5"><span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-600 text-xl text-white shadow-md transition group-hover:-translate-y-1"><i class="fa-solid fa-user-shield"></i></span><span class="text-[11px] font-semibold text-slate-600 sm:text-xs">ผู้ดูแลระบบ</span></button>`);
 }
 function paintBadges() {
   const n = D.me?.isManager ? D.pending || 0 : 0;
@@ -507,13 +500,13 @@ const RKEY = 'cert_remember';
 function loginModal() {
   let rem = null; try { rem = JSON.parse(localStorage.getItem(RKEY) || 'null'); } catch { }
   openModal({
-    title: '<i class="fa-solid fa-right-to-bracket text-primary"></i> เข้าสู่ระบบ', size: 'max-w-sm', submit: 'เข้าสู่ระบบ', submitIcon: 'fa-arrow-right-to-bracket',
-    body: `<div class="mb-4 flex flex-col items-center text-center"><img src="assets/school_logo.png" class="mb-2 h-16 w-16 object-contain" alt=""><p class="text-sm font-bold text-slate-700">${esc(cfg().systemTitle || '')}</p><p class="text-xs text-slate-500">สำหรับครูและบุคลากร</p></div>
+    title: '<i class="fa-solid fa-user-shield text-primary"></i> เข้าสู่ระบบผู้ดูแล', size: 'max-w-sm', submit: 'เข้าสู่ระบบ', submitIcon: 'fa-arrow-right-to-bracket',
+    body: `<div class="mb-4 flex flex-col items-center text-center"><img src="assets/school_logo.png" class="mb-2 h-16 w-16 object-contain" alt=""><p class="text-sm font-bold text-slate-700">${esc(cfg().systemTitle || '')}</p><p class="text-xs text-slate-500">สำหรับผู้ดูแลระบบเท่านั้น (ผู้ใช้ทั่วไปบันทึกผลงานได้โดยไม่ต้องเข้าสู่ระบบ)</p></div>
       <label class="lbl">ชื่อผู้ใช้ (Username)</label><input name="username" class="inp mb-3" autocomplete="username" required value="${esc(rem?.username || '')}">
       <label class="lbl">รหัสผ่าน (Password)</label>
       <div class="relative mb-3"><input name="password" type="password" class="inp pr-10" autocomplete="current-password" required><button type="button" class="absolute inset-y-0 right-2 px-2 text-slate-400 hover:text-slate-700" onclick="const i=this.previousElementSibling;i.type=i.type==='password'?'text':'password'"><i class="fa-solid fa-eye"></i></button></div>
       <label class="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-600"><input type="checkbox" name="remember" class="h-4 w-4 rounded" style="accent-color:var(--primary)" ${rem ? 'checked' : ''}> จดจำการเข้าสู่ระบบบนเครื่องนี้ (30 วัน)</label>
-      <p class="mt-3 rounded-xl bg-slate-50 p-2.5 text-[11.5px] leading-relaxed text-slate-500"><i class="fa-solid fa-circle-info text-sky-500"></i> ใช้ชื่อผู้ใช้และรหัสผ่านเดียวกับ <b>หน้าเว็บรวม (ทะเบียนผู้ใช้งานกลาง)</b> และระบบ ส.ว. อื่น ๆ</p>`,
+`,
     onSubmit: async fd => {
       const username = String(fd.get('username')).trim(), password = String(fd.get('password')), remember = !!fd.get('remember');
       if (!username || !password) throw new Error('กรุณากรอกชื่อผู้ใช้และรหัสผ่าน');
