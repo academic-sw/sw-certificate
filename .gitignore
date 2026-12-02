@@ -1,9 +1,8 @@
-# ข้อมูลทดสอบ / ข้อมูลส่วนบุคคล — ห้ามขึ้น GitHub
+# ข้อมูลทดสอบในเครื่อง (เซิร์ฟเวอร์จำลอง) — ห้ามขึ้น GitHub
 apps-script/dev/.mock-state.json
-apps-script/dev/legacy-sample.json
-# รุ่น Cloudflare เดิม (เก็บไว้ในเครื่องเท่านั้น)
-cloudflare-version/
-.wrangler/
+apps-script/dev/.mock-files/
 .claude/
 node_modules/
 *.log
+# ไฟล์ส่วนตัวของผู้ใช้
+prompt*.txt

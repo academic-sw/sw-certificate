@@ -1,0 +1,13 @@
+{
+  "name": "ระบบเกียรติบัตรและผลงานรางวัล",
+  "short_name": "เกียรติบัตร",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f7f3",
+  "theme_color": "#a3e9a4",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
