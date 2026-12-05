@@ -219,9 +219,39 @@
         <div class="card sec"><p class="sec-t"><span class="n"><i class="fa-solid fa-upload"></i></span>นำเข้าผลงานจากไฟล์ CSV</p>
           <p class="sm muted mb3">เหมาะกับการย้ายข้อมูลเก่าจาก Excel — บันทึกเป็น CSV (UTF-8) ตามแบบฟอร์ม · ชื่อ ระดับ/ประเภท/กลุ่มสาระ/รางวัล ต้องตรงกับข้อมูลพื้นฐาน · ผู้ได้รับหลายคนคั่นด้วย , หรือ ; · รายการที่นำเข้าจะอนุมัติทันที (แนบไฟล์ภายหลังได้ที่ "แก้ไข")</p>
           <div class="flex g2 wrap"><button class="btn btn-ghost" data-tpl><i class="fa-solid fa-file-arrow-down"></i> ดาวน์โหลดแบบฟอร์ม</button><label class="btn btn-primary"><i class="fa-solid fa-file-import"></i> เลือกไฟล์ CSV<input type="file" accept=".csv,text/csv" hidden data-imp></label></div></div>
+        <div class="card sec md-span2"><p class="sec-t"><span class="n"><i class="fa-solid fa-clock-rotate-left"></i></span>นำเข้าจากระบบเดิม (ระบบบันทึกผลงานรางวัล v4)</p>
+          <p class="sm muted mb3">อ่านข้อมูลจาก Google Sheet เดิม และ<b>คัดลอก</b>รูปเกียรติบัตร/เหรียญ/ถ้วย/ภาพกิจกรรมจากโฟลเดอร์เดิมมาไว้ในโฟลเดอร์ใหม่ (แยกกลุ่มสาระ/ปีการศึกษา) — ของเดิมไม่ถูกแก้หรือลบ · รันซ้ำได้ รายการที่นำเข้าแล้วจะถูกข้าม · ระบบเดาประเภทผลงาน/กลุ่มสาระ/รางวัลจากข้อความ แก้ภายหลังได้ที่หน้าแก้ไขผลงาน</p>
+          <div class="flex g2 wrap"><button class="btn btn-ghost" data-lgprev><i class="fa-solid fa-magnifying-glass-chart"></i> ตรวจสอบก่อนนำเข้า</button><button class="btn btn-primary" data-lgimp><i class="fa-solid fa-file-import"></i> เริ่มนำเข้า</button></div>
+          <div data-lgout class="mt3"></div></div>
       </div><div data-prev class="mt4"></div>`;
     let ready = [];
+    const lgTable = obj => `<div class="tw"><table class="tbl"><tbody>${Object.entries(obj).sort((a, b) => b[1] - a[1]).map(x => `<tr><td>${esc(x[0])}</td><td class="n b7">${nf(x[1])}</td></tr>`).join('')}</tbody></table></div>`;
     view.onclick = async e => {
+      if (e.target.closest('[data-lgprev]')) {
+        const r = await A.run('กำลังอ่านข้อมูลระบบเดิม...', () => A.api('legacy_preview', {}, { timeout: 300000 }));
+        const s = r.summary, box = $('[data-lgout]', view);
+        box.innerHTML = `<div class="${r.folderOk ? 'info' : 'warn'} mb3">พบ <b>${nf(r.total)}</b> รายการ · นำเข้าแล้ว ${nf(r.done)} · รอนำเข้า <b>${nf(r.todo)}</b> · ไฟล์ที่จะคัดลอก ${nf(r.files)} ไฟล์ · ชื่อที่จับคู่กับรายชื่อในระบบได้ ${nf(r.matched)} / ${nf(r.names)} ชื่อ${r.folderOk ? '' : ' · ⚠️ เปิดโฟลเดอร์รูปเดิมไม่ได้ (ตรวจสิทธิ์บัญชีที่ Deploy)'}</div>
+          ${r.created.length ? `<p class="sm mb3"><b>จะเพิ่มข้อมูลพื้นฐานใหม่:</b> ${r.created.map(x => esc(x.name)).join(', ')}</p>` : ''}
+          ${r.todo ? `<div class="grid md-gc2">${[['ระดับ', s.level], ['ผลงานของ', s.kind], ['กลุ่มสาระ / งาน', s.group], ['ประเภทผลงาน', s.cat], ['รางวัล', s.award]].map(x => `<div><p class="lbl">${x[0]}</p>${lgTable(x[1])}</div>`).join('')}</div>
+          <p class="lbl mt3">ตัวอย่าง (✓ = จับคู่กับรายชื่อในระบบได้)</p><div class="tw"><table class="tbl"><thead><tr><th>ผลงาน</th><th>ระดับ</th><th>กลุ่มสาระ</th><th>ประเภท</th><th>ผู้ได้รับ</th><th>ไฟล์</th></tr></thead><tbody>${r.samples.map(x => `<tr><td>${esc(x.title)}<br><span class="xs muted">${esc(x.award)}</span></td><td>${esc(x.level)}</td><td>${esc(x.group)}</td><td>${esc(x.cat)}</td><td class="sm">${esc(x.people)}</td><td class="xs">${esc(x.files)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="info">นำเข้าครบทุกรายการแล้ว</p>'}`;
+      }
+      if (e.target.closest('[data-lgimp]')) {
+        if (!(await A.confirm('เริ่มนำเข้าข้อมูลจากระบบเดิม? (ทำเป็นรอบ ๆ รอบละประมาณ 1 นาที ระหว่างนี้อย่าปิดหน้าเว็บ — ถ้าหลุดกลางทาง กดเริ่มใหม่ได้ ระบบจะทำต่อจากเดิม)', { ok: 'เริ่มนำเข้า' }))) return;
+        let n = 0, c = 0, errs = [], r = { remaining: 1, total: 0 };
+        A.guard = () => false;
+        try {
+          while (r.remaining) {
+            A.busy(`กำลังนำเข้าจากระบบเดิม... ${nf(n)} รายการ · ไฟล์ ${nf(c)}`, r.total ? n / Math.max(1, n + r.remaining) * 100 : 2);
+            r = await A.api('legacy_import', { budget: 50 }, { timeout: 300000 });
+            n += r.imported; c += r.copied; errs = errs.concat(r.errors || []);
+            if (!r.imported && r.remaining) throw new Error('นำเข้าไม่คืบหน้า — ลองกดเริ่มนำเข้าอีกครั้ง');
+          }
+          A.busy('กำลังโหลดข้อมูลใหม่...'); await A.refresh(true);
+          A.busy(false); A.confetti();
+          $('[data-lgout]', view).innerHTML = `<div class="info">นำเข้าเสร็จ ${nf(n)} รายการ · คัดลอกไฟล์ ${nf(c)} ไฟล์</div>${errs.length ? `<div class="warn mt2"><b>ไฟล์ที่คัดลอกไม่ได้ ${errs.length} ไฟล์</b> (ข้อมูลผลงานนำเข้าแล้ว แนบไฟล์เพิ่มได้ที่หน้าแก้ไข)<ul class="sm">${errs.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}`;
+        } catch (err) { A.busy(false); A.toast(err.message + (n ? ` (นำเข้าไปแล้ว ${n} รายการ)` : ''), 'err'); }
+        finally { A.guard = null; }
+      }
       if (e.target.closest('[data-backup]')) { const r = await A.run('กำลังเตรียมข้อมูล...', () => A.api('backup')); A.download(`สำรอง_เกียรติบัตร_${A.today()}.json`, JSON.stringify(r.backup, null, 1)); }
       if (e.target.closest('[data-csvall]')) A.csv(`ผลงานทั้งหมด_${A.today()}.csv`, [A.recHead, ...A.recs.map(A.recRow)]);
       if (e.target.closest('[data-tpl]')) A.csv('แบบฟอร์มนำเข้าผลงาน.csv', [IMP_COLS, ['', '', '15/08/2569', 'การแข่งขันคัดลายมือ ม.ต้น', A.L('award')[0]?.name || '', 'เหรียญทอง', A.L('level')[0]?.name || '', A.L('cat')[0]?.name || '', A.L('group')[0]?.name || '', 'นักเรียน', 'เด็กหญิงตัวอย่าง ใจดี; เด็กชายตัวอย่าง รักเรียน', A.me.name, 'สพม.สระบุรี', '', '']]);

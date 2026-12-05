@@ -69,6 +69,8 @@ function sheetObj(ss, name) {
   const d = () => S.sheets[ss].tabs[name];
   const self = {
     getName: () => name,
+    getSheetId: () => d().gid || 0,
+    getLastColumn: () => d().rows.reduce((m, r) => Math.max(m, (r || []).length), 0),
     getLastRow: () => { const r = d().rows; for (let i = r.length - 1; i >= 0; i--) if (r[i] && r[i].some(v => v !== '' && v != null)) return i + 1; return 0; },
     getMaxRows: () => d().max,
     insertRowsAfter: (a, n) => { d().max += n; },
@@ -109,7 +111,9 @@ const SpreadsheetApp = {
 function fileObj(id) {
   const f = S.drive.files[id];
   if (!f) throw new Error('file not found');
-  return { getId: () => id, getName: () => f.name, setTrashed: v => { f.trashed = !!v; }, setSharing: () => { }, setDescription: d => { f.desc = d; }, moveTo: folder => { f.folder = folder.getId(); } };
+  return { getId: () => id, getName: () => f.name, getMimeType: () => f.mime, getSize: () => (fs.existsSync(path.join(__dirname, '.mock-files', id)) ? fs.statSync(path.join(__dirname, '.mock-files', id)).size : 0),
+    makeCopy: (n, folder) => { const nid = 'fl' + crypto.randomBytes(8).toString('hex'); fs.copyFileSync(path.join(__dirname, '.mock-files', id), path.join(__dirname, '.mock-files', nid)); S.drive.files[nid] = { name: n, mime: f.mime, folder: folder.getId(), trashed: false }; return fileObj(nid); },
+    setTrashed: v => { f.trashed = !!v; }, setSharing: () => { }, setDescription: d => { f.desc = d; }, moveTo: folder => { f.folder = folder.getId(); } };
 }
 function folderObj(id) {
   const f = S.drive.folders[id];
@@ -198,6 +202,17 @@ http.createServer((req, res) => {
       setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(out); }, 150); // หน่วงเหมือนเซิร์ฟเวอร์จริง
     });
     return;
+  }
+  // ใส่ข้อมูลระบบเดิมจำลอง: POST {sheetId, gid, rows:[[...header],[...]], files:[{id, name, mime, b64}]}
+  if (u.pathname === '/__legacy' && req.method === 'POST') {
+    let body = ''; req.on('data', c => { body += c; }); req.on('end', () => {
+      const b = JSON.parse(body);
+      S.sheets[b.sheetId] = { name: 'legacy', tabs: { 'ชีตเดิม': { rows: b.rows, max: 2000, gid: b.gid } } };
+      fs.mkdirSync(path.join(__dirname, '.mock-files'), { recursive: true });
+      S.drive.folders[b.folderId] = { name: 'รูปเกียรติบัตรเดิม', parent: '' };
+      (b.files || []).forEach(f => { fs.writeFileSync(path.join(__dirname, '.mock-files', f.id), Buffer.from(f.b64, 'base64')); S.drive.files[f.id] = { name: f.name, mime: f.mime, folder: b.folderId, trashed: false }; });
+      save(); res.end('ok');
+    }); return;
   }
   if (u.pathname === '/__cron') { runGas('cron'); save(); res.end('ok'); return; }
   // ดูโครงสร้างโฟลเดอร์/ไฟล์ใน Drive จำลอง

@@ -102,7 +102,7 @@
     LS.set('cert2_d', { dv: A.dv, cols: A.cols, rows: [...A.raw.values()], lookups: A.lookups.map(l => [l.id, l.kind, l.name, l.points, l.color, l.icon, l.sort, l.active ? 1 : 0]), settings: A.settings });
   }
   A.userName = id => (A.usersById.get(id) || {}).name || (id === 'admin' ? 'ผู้ดูแลระบบ' : '-');
-  A.recBy = r => r.created_by === 'guest' ? (r.submitter || 'ไม่ระบุชื่อ') + ' (ไม่ได้เข้าสู่ระบบ)' : A.userName(r.created_by);
+  A.recBy = r => r.created_by === 'guest' ? (r.submitter || 'ไม่ระบุชื่อ') + ' (ไม่ได้เข้าสู่ระบบ)' : r.created_by === 'import' ? (r.submitter || 'นำเข้าจากระบบเดิม') : A.userName(r.created_by);
 
   /** ผลจากการบันทึก/แก้ไข → ปรับข้อมูลในเครื่องทันที (ไม่ต้องโหลดใหม่ทั้งชุด) */
   A.applyWrite = res => {

@@ -120,6 +120,8 @@ function route_(a, b) {
     case 'logs': need_(me, 'admin'); return logs_(b);
     case 'backup': need_(me, 'admin'); return backup_();
     case 'import': need_(me, 'admin'); return importRecs_(me, b);
+    case 'legacy_preview': need_(me, 'admin'); return legacyPreview_();
+    case 'legacy_import': need_(me, 'admin'); return legacyImport_(me, b.budget);
   }
   fail_('ไม่พบคำสั่งนี้ (' + a + ')', 404);
 }
@@ -673,9 +675,9 @@ function root_() {
 /** โฟลเดอร์ไฟล์: <ROOT>/<กลุ่มสาระ/งาน>/ปีการศึกษา <ปี>/ — จำ id ไว้ใน Script property "folders" */
 function safeName_(t) { return String(t || '').replace(/[\\/:*?"<>|#%]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); }
 function folderMap_() { try { return JSON.parse(prop_('folders') || '{}'); } catch (e) { return {}; } }
-function folderFor_(groupId, year) {
+function folderFor_(groupId, year, groupName) {
   const map = folderMap_(), rootId = (getSettings_().root_folder || '').trim() || CONF.ROOT_FOLDER_ID;
-  const gName = safeName_(dataPayload_().lookups.filter(l => l[0] === groupId).map(l => l[2])[0]) || 'ไม่ระบุกลุ่มสาระ';
+  const gName = safeName_(groupName || dataPayload_().lookups.filter(l => l[0] === groupId).map(l => l[2])[0]) || 'ไม่ระบุกลุ่มสาระ';
   const kG = rootId + '|g|' + (groupId || '-'), kY = kG + '|' + year;
   if (map[kY]) { try { return DriveApp.getFolderById(map[kY]); } catch (e) { } }
   const getSub = (parent, name) => { const it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); };
@@ -928,4 +930,221 @@ function backup_() {
   o.users = readAll_('users').map(u => { const c = Object.assign({}, u); delete c.hash; return c; });
   o.at = iso_();
   return { backup: o };
+}
+
+/* ================================================================== */
+/* นำเข้าข้อมูลจากระบบเดิม "ระบบบันทึกผลงานรางวัล v4"                    */
+/*  - อ่านจาก Sheet เดิม (อ่านอย่างเดียว) · คัดลอกรูปจาก Drive เดิม (ไม่ย้าย/ไม่ลบของเดิม)  */
+/*  - รายการที่นำเข้าแล้วมี id = "L" + id เดิม → รันซ้ำได้ ไม่ซ้ำ                         */
+/*  - ใช้ได้จากหน้าเว็บ (แอดมิน > นำเข้า/สำรองข้อมูล) หรือรัน legacyPreview / legacyImport ในตัวแก้ไข */
+/* ================================================================== */
+const LEGACY = {
+  SHEET_ID: '1DT9Yu63e5C20H4DLf1Fhz-BrA9x6X7zo2MLu5ybJi78',
+  GID: 705394785,
+  FOLDER_ID: '1dmD-Y7AuZAijkv0Bz0NfBwHHNoF43tp_',
+  FILE_COLS: [['certificateFile', 'เกียรติบัตร'], ['medalFile', 'เหรียญรางวัล'], ['trophyFile', 'ถ้วยรางวัล'], ['activityFile', 'ภาพกิจกรรม']],
+};
+const GROUP_KEYS = [
+  ['ภาษาไทย', /ภาษาไทย|คัดลายมือ|เรียงความ|กลอน|กาพย์|ร้อยกรอง|อ่านออกเสียง|อาขยาน|เล่านิทาน|คำขวัญ|วรรณคดี|วรรณกรรม|เขียนเรื่อง|ย่อความ|แต่งคำประพันธ์|ภาษาถิ่น/],
+  ['คณิตศาสตร์', /คณิต|math|เอแม็ท|a-?math|คิดเลข|ซูโดกุ|sudoku|คำนวณ|เรขาคณิต|ตัวเลข/i],
+  ['ภาษาต่างประเทศ', /ภาษาอังกฤษ|english|ภาษาจีน|ภาษาญี่ปุ่น|ภาษาเกาหลี|ภาษาฝรั่งเศส|spelling|crossword|ครอสเวิร์ด|speech|story ?telling|skit|ภาษาต่างประเทศ/i],
+  ['วิทยาศาสตร์', /วิทยาศาสตร์|โครงงาน|จรวด|หุ่นยนต์|robot|\bai\b|prompt|ปัญญาประดิษฐ์|คอมพิวเตอร์|โปรแกรม|coding|เทคโนโลยี|สะเต็ม|stem|ดาราศาสตร์|ฟิสิกส์|เคมี|ชีววิทยา|นวัตกรรม|อพวช/i],
+  ['สังคม', /สังคม|ประวัติศาสตร์|ภูมิศาสตร์|sdg|พระพุทธ|ศาสนา|ธรรมะ|ประชาธิปไตย|พลเมือง|เศรษฐกิจพอเพียง|มารยาท/i],
+  ['พลศึกษา', /กีฬา|ฟุตบอล|ฟุตซอล|วอลเลย์|บาสเกตบอล|แบดมินตัน|เปตอง|กรีฑา|ว่ายน้ำ|เทควันโด|ตะกร้อ|มวย|ยูโด|ปิงปอง|เทเบิลเทนนิส|ชักเย่อ|สุขศึกษา|พลศึกษา|หมากรุก|หมากล้อม/],
+  ['ศิลปะ', /ศิลปะ|วาดภาพ|ระบายสี|จิตรกรรม|ดนตรี|ร้องเพลง|ขับร้อง|นาฏศิลป์|รำ|ประติมากรรม|โยธวาทิต|ลูกทุ่ง|การ์ตูน|วงดนตรี|ดนตรีไทย|ปั้น|ภาพยนตร์|หนังสั้น/],
+  ['การงานอาชีพ', /การงานอาชีพ|อาชีพ|อาหาร|ขนม|ประดิษฐ์|งานช่าง|เกษตร|แกะสลัก|จัดดอกไม้|มาลัย|พับผ้า|ธุรกิจ/],
+  ['กิจกรรมพัฒนาผู้เรียน', /ลูกเสือ|เนตรนารี|ยุวกาชาด|จิตอาสา|ชุมนุม|แนะแนว|สภานักเรียน/],
+];
+const CAT_KEYS = [
+  ['อบรม', /อบรม|สัมมนา|ประชุมเชิงปฏิบัติการ|พัฒนาตนเอง|ผ่านการทดสอบ|ศึกษาดูงาน/],
+  ['วิทยากร', /วิทยากร|กรรมการตัดสิน|คณะกรรมการ|ผู้ตัดสิน/],
+  ['ครูดีเด่น', /ครูดีเด่น|เชิดชู|ยกย่อง|ผู้บริหารดีเด่น|ครูผู้สอนนักเรียน|ครูผู้ฝึกสอน|ครูผู้ควบคุม|ครูต้นแบบ|ครูผู้สอนดีเด่น/],
+  ['กีฬา', GROUP_KEYS[5][1]],
+  ['ศิลปะ', GROUP_KEYS[6][1]],
+  ['วิทยาศาสตร์', /โครงงาน|นวัตกรรม|วิทยาศาสตร์|หุ่นยนต์|robot|จรวด|\bai\b|prompt|ปัญญาประดิษฐ์|stem|สะเต็ม|สิ่งประดิษฐ์/i],
+  ['คุณธรรม', /คุณธรรม|จิตอาสา|ความดี|เยาวชนดีเด่น|ต้นแบบ/],
+  ['แข่งขัน', /แข่งขัน|ตอบปัญหา|ทักษะ|ประกวด|โอลิมปิก|สอบ|เหรียญ|ชนะเลิศ/],
+];
+const normName_ = s => String(s || '').replace(/^\s*(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|นางสาว|นาย|นาง|น\.ส\.|ว่าที่\s*ร\.?\s*ต\.?\s*(หญิง)?|ดร\.)\s*/, '').replace(/\s+/g, '').toLowerCase();
+const cleanName_ = s => String(s || '').replace(/\s+/g, ' ').trim();
+
+function legacyRows_() {
+  const ss = SpreadsheetApp.openById(LEGACY.SHEET_ID);
+  const sh = ss.getSheets().filter(s => s.getSheetId() === LEGACY.GID)[0] || ss.getSheets()[0];
+  const n = sh.getLastRow(), c = sh.getLastColumn();
+  if (n < 2) return [];
+  const v = sh.getRange(1, 1, n, c).getValues(), H = v[0].map(h => String(h).trim());
+  return v.slice(1).map(r => { const o = {}; H.forEach((h, i) => { o[h] = cell_(r[i]).trim(); }); return o; }).filter(o => o.id && o.awardName);
+}
+
+/** ตัวช่วยจับคู่ (ใช้ข้อมูลพื้นฐานปัจจุบัน + สร้างรายการใหม่ถ้าจำเป็น) */
+function legacyCtx_(dry) {
+  const lks = readAll_('lookups');
+  const students = readAll_('students'), users = users_();
+  const stuBy = {}, stuDup = {};
+  students.forEach(s => { const k = normName_(s.name); if (stuBy[k]) stuDup[k] = 1; stuBy[k] = s; });
+  const usrBy = {}; users.filter(u => String(u.active) === '1' && u.source === 'portal').forEach(u => { usrBy[normName_(u.full_name)] = u; });
+  const created = [];
+  const find = (kind, test) => { const l = lks.filter(x => x.kind === kind && String(x.active) === '1').sort((a, b) => Number(a.sort) - Number(b.sort)).filter(x => test(x.name))[0]; return l ? l.id : ''; };
+  const ensure = (kind, name, points, color, icon) => {
+    const id = find(kind, n => n.replace(/\s+/g, '') === name.replace(/\s+/g, ''));
+    if (id) return id;
+    const l = { id: (dry ? 'new_' : newId_(kind[0])), kind: kind, name: name, points: points, color: color, icon: icon, sort: lks.filter(x => x.kind === kind).length + 1, active: 1 };
+    lks.push(l); created.push(l);
+    return l.id;
+  };
+  return { lks, find, ensure, created, stuBy, stuDup, usrBy, lkName: id => (lks.filter(x => x.id === id)[0] || {}).name || '' };
+}
+function legacyAward_(t, ctx) {
+  t = String(t || '').replace(/\s+/g, ' ').replace(/อันดับที่/g, 'อันดับ');
+  const has = s => n => n.indexOf(s) >= 0;
+  const gold = () => ctx.find('award', n => n.indexOf('ชนะเลิศ') >= 0 && n.indexOf('รอง') < 0) || ctx.find('award', has('เหรียญทอง'));
+  const silver = () => ctx.find('award', has('อันดับ 1')) || ctx.find('award', has('เหรียญเงิน'));
+  const bronze = () => ctx.find('award', has('อันดับ 2')) || ctx.find('award', has('ทองแดง'));
+  if (/ชมเชย/.test(t)) return ctx.find('award', has('ชมเชย'));
+  if (/รองชนะเลิศ ?อันดับ ?1|รองชนะเลิศ ?อันดับ ?หนึ่ง/.test(t)) return silver();
+  if (/รองชนะเลิศ ?อันดับ ?2|รองชนะเลิศ ?อันดับ ?สอง/.test(t)) return bronze();
+  if (/รองชนะเลิศ/.test(t)) return silver();
+  if (/ชนะเลิศ|ถ้วยพระราชทาน/.test(t)) return gold();
+  if (/ทองแดง/.test(t)) return bronze();
+  if (/เหรียญเงิน/.test(t)) return silver();
+  if (/เหรียญทอง/.test(t)) return gold();
+  if (/เชิดชู|ยกย่อง|ดีเด่น/.test(t)) return ctx.find('award', has('เชิดชู'));
+  if (/เข้าร่วม|ผ่านการ|ผ่านเข้ารอบ|คัดเลือก|อบรม/.test(t)) return ctx.find('award', n => /เข้าร่วม|อบรม/.test(n));
+  return '';
+}
+function legacyGroupGuess_(text, ctx) {
+  let best = null, bestN = 0;
+  GROUP_KEYS.forEach(g => { const m = text.match(new RegExp(g[1].source, 'g' + (g[1].flags || ''))); const n = m ? m.length : 0; if (n > bestN) { bestN = n; best = g[0]; } });
+  return best ? ctx.find('group', n => n.indexOf(best) >= 0) : '';
+}
+/** แปลง 1 แถวของระบบเดิม → รายการผลงาน (ยังไม่เขียน) */
+function legacyMap_(o, ctx) {
+  const text = [o.awardName, o.awardReceived, o.notes, o.organizer].join(' ');
+  // ระดับ
+  const lvName = cleanName_(o.awardLevel) || 'อื่น ๆ';
+  const level_id = ctx.find('level', n => n.replace(/\s+/g, '') === lvName.replace(/\s+/g, '')) || ctx.ensure('level', lvName, 1, '#78716c', 'circle');
+  // ผลงานของ + กลุ่มสาระ
+  const st = cleanName_(o.status);
+  let kind = 's', group_id = '';
+  if (/นักเรียน/.test(st) && !/ครู/.test(st)) kind = 's';
+  else if (/สถานศึกษา|โรงเรียน/.test(st)) kind = 'o';
+  else kind = 't';
+  const m = /กลุ่มสาระ(?:การเรียนรู้)?\s*(.+)$/.exec(st);
+  if (m) { const g = m[1].trim(); group_id = ctx.find('group', n => n.indexOf(g) >= 0 || g.indexOf(n.split(/\s|และ/)[0]) >= 0) || ctx.ensure('group', g, 0, '#64748b', 'book'); }
+  else if (/ผู้บริหาร/.test(st)) group_id = ctx.find('group', n => n.indexOf('บริหาร') >= 0) || ctx.ensure('group', 'งานบริหารทั่วไป', 0, '#64748b', 'briefcase');
+  else if (/งาน\s*(.+)$/.test(st) && kind === 't') { const g = 'งาน' + /งาน\s*(.+)$/.exec(st)[1].trim(); group_id = ctx.find('group', n => n.replace(/\s+/g, '') === g.replace(/\s+/g, '')) || ctx.ensure('group', g, 0, '#14b8a6', 'people-group'); }
+  if (!group_id) group_id = legacyGroupGuess_(text, ctx) || ctx.ensure('group', 'ไม่ระบุกลุ่มสาระ', 0, '#94a3b8', 'circle-question');
+  // ประเภทผลงาน
+  let cat_id = '';
+  for (let i = 0; i < CAT_KEYS.length && !cat_id; i++) if (CAT_KEYS[i][1].test(text)) cat_id = ctx.find('cat', n => n.indexOf(CAT_KEYS[i][0]) >= 0);
+  if (!cat_id) cat_id = ctx.find('cat', n => n.indexOf('อื่น') >= 0) || ctx.ensure('cat', 'อื่น ๆ', 0, '#78716c', 'star');
+  // ผู้ได้รับ
+  const names = String(o.fullName || '').split(/\s*[,،\n]\s*/).map(cleanName_).filter(Boolean);
+  let matched = 0;
+  const people = names.map(n => {
+    const k = normName_(n);
+    if (kind !== 't' && ctx.stuBy[k] && !ctx.stuDup[k]) { matched++; const s = ctx.stuBy[k]; return { t: 's', id: s.id, n: s.name, c: s.cls }; }
+    if (ctx.usrBy[k]) { matched++; const u = ctx.usrBy[k]; return { t: 't', id: u.id, n: u.full_name, c: '' }; }
+    if (kind === 't' || kind === 'o') return { t: 'x', id: '', n: n, c: '' };
+    return { t: 'x', id: '', n: n, c: '' };
+  });
+  if (!people.length) people.push({ t: 'x', id: '', n: kind === 'o' ? (getSettings_().school || 'โรงเรียน') : 'ไม่ระบุชื่อ', c: '' });
+  // วันที่ / ปีการศึกษา
+  const date = /^\d{4}-\d\d-\d\d$/.test(o.awardDate) ? o.awardDate : '';
+  const tm = date ? termOf_(new Date(date + 'T12:00:00+07:00'), getSettings_()) : null;
+  const year = /^\d{4}$/.test(o.academicYear) ? o.academicYear : tm ? String(tm.year) : String(getSettings_().cur_year || '');
+  // ไฟล์ (รหัสไฟล์ Drive จากคอลัมน์ หรือจาก fileUrls)
+  let urls = {}; try { urls = JSON.parse(o.fileUrls || '{}'); } catch (e) { }
+  const files = [];
+  LEGACY.FILE_COLS.forEach(fc => {
+    let ids = String(o[fc[0]] || '').split(/[\s,;]+/).filter(x => /^[\w-]{20,}$/.test(x));
+    if (!ids.length && urls[fc[0]]) ids = String(urls[fc[0]]).match(/[-\w]{25,}/g) || [];
+    ids.forEach(id => { if (!files.some(f => f.src === id)) files.push({ src: id, label: fc[1] }); });
+  });
+  const note = /^-?$/.test(o.notes) ? '' : o.notes;
+  const now = iso_();
+  const rec = {
+    id: 'L' + String(o.id).replace(/\W/g, ''), year: year, term: tm ? String(tm.term) : '1', date: date, title: str_(o.awardName, 300),
+    award_id: legacyAward_(o.awardReceived, ctx), award_text: /^-?$/.test(o.awardReceived) ? '' : str_(o.awardReceived, 200),
+    level_id: level_id, cat_id: cat_id, group_id: group_id, organizer: /^-?$/.test(o.organizer) ? '' : str_(o.organizer, 200), kind: kind,
+    people: JSON.stringify(people), coaches: '[]', files: '[]', link: '', note: str_(note, 2000), status: 'approved', review_note: '', reviewed_by: '', reviewed_at: '',
+    created_by: 'import', created_at: /^\d{4}-\d\d-\d\dT/.test(o.createdAt) ? o.createdAt : now, updated_by: 'import', updated_at: now, submitter: 'นำเข้าจากระบบเดิม (v4)',
+  };
+  return { rec: rec, files: files, matched: matched, names: names.length };
+}
+
+/** ตรวจก่อนนำเข้า: ไม่เขียนอะไร */
+function legacyPreview_() {
+  const rows = legacyRows_(), ctx = legacyCtx_(true), idx = rowIndex_('records');
+  const sum = { level: {}, kind: {}, group: {}, cat: {}, award: {} };
+  let done = 0, files = 0, names = 0, matched = 0;
+  const add = (k, v) => { sum[k][v] = (sum[k][v] || 0) + 1; };
+  const samples = [];
+  rows.forEach(o => {
+    const m = legacyMap_(o, ctx);
+    if (idx[m.rec.id]) { done++; return; }
+    add('level', ctx.lkName(m.rec.level_id)); add('kind', { s: 'นักเรียน', t: 'ครู/บุคลากร', o: 'สถานศึกษา' }[m.rec.kind]);
+    add('group', ctx.lkName(m.rec.group_id)); add('cat', ctx.lkName(m.rec.cat_id)); add('award', ctx.lkName(m.rec.award_id) || '(ไม่ระบุ — เก็บข้อความเดิมไว้)');
+    files += m.files.length; names += m.names; matched += m.matched;
+    if (samples.length < 8) samples.push({ title: m.rec.title, award: m.rec.award_text, level: ctx.lkName(m.rec.level_id), group: ctx.lkName(m.rec.group_id), cat: ctx.lkName(m.rec.cat_id), people: JSON.parse(m.rec.people).map(p => p.n + (p.t !== 'x' ? ' ✓' : '')).join(', '), files: m.files.map(f => f.label).join(', ') });
+  });
+  let folderOk = true; try { DriveApp.getFolderById(LEGACY.FOLDER_ID).getName(); } catch (e) { folderOk = false; }
+  return { total: rows.length, done: done, todo: rows.length - done, files: files, names: names, matched: matched, created: ctx.created.map(l => ({ kind: l.kind, name: l.name })), summary: sum, samples: samples, folderOk: folderOk };
+}
+
+/** นำเข้าทีละชุดภายในเวลาที่กำหนด (วินาที) — เรียกซ้ำจนกว่า remaining = 0 */
+function legacyImport_(me, budgetSec) {
+  const t0 = Date.now(), budget = Math.max(10, Math.min(300, Number(budgetSec) || 60)) * 1000;
+  const rows = legacyRows_(), ctx = legacyCtx_(false);
+  const idx = rowIndex_('records');
+  const todo = rows.filter(o => !idx['L' + String(o.id).replace(/\W/g, '')]);
+  let imported = 0, copied = 0; const errors = [];
+  const lock = LockService.getScriptLock();
+  for (let i = 0; i < todo.length; i++) {
+    if (Date.now() - t0 > budget) break;
+    const m = legacyMap_(todo[i], ctx);
+    if (ctx.created.length) { // บันทึกข้อมูลพื้นฐานที่สร้างใหม่ก่อน
+      lock.waitLock(30000);
+      try { appendRows_('lookups', ctx.created.splice(0)); } finally { lock.releaseLock(); }
+    }
+    const metas = [];
+    if (m.files.length) {
+      const folder = folderFor_(m.rec.group_id, m.rec.year, ctx.lkName(m.rec.group_id));
+      m.files.forEach(f => {
+        try {
+          const src = DriveApp.getFileById(f.src), mime = src.getMimeType();
+          const ext = (/\.([a-z0-9]{2,5})$/i.exec(src.getName()) || [])[1] || (mime === 'application/pdf' ? 'pdf' : 'jpg');
+          const name = fileName_(m.rec, -1, 'x.' + ext).replace(/(\.[a-z0-9]+)$/i, '_' + f.label + '$1');
+          const cp = src.makeCopy(name, folder);
+          try { cp.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { try { cp.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW); } catch (e2) { } }
+          metas.push({ id: cp.getId(), n: f.label + '.' + ext, m: mime, s: src.getSize(), p: -1 });
+          copied++;
+        } catch (e) { errors.push(m.rec.title.slice(0, 40) + ' · ' + f.label + ': เปิดไฟล์เดิมไม่ได้'); }
+      });
+    }
+    m.rec.files = JSON.stringify(metas);
+    lock.waitLock(30000);
+    try {
+      if (!rowIndex_('records')[m.rec.id]) appendRows_('records', [m.rec]);
+    } finally { lock.releaseLock(); }
+    imported++;
+  }
+  const remaining = todo.length - imported;
+  if (imported) {
+    lock.waitLock(30000);
+    try { bumpData_([], [], true); _settings = null; } finally { lock.releaseLock(); }
+    log_(me, 'import', 'ระบบเดิม v4: ' + imported + ' รายการ, ไฟล์ ' + copied + (remaining ? ' (เหลือ ' + remaining + ')' : ' (ครบแล้ว)'));
+  }
+  return { imported: imported, copied: copied, remaining: remaining, total: rows.length, errors: errors.slice(0, 50) };
+}
+
+/** รันในตัวแก้ไข Apps Script ได้โดยตรง (ดูผลใน Execution log) */
+function legacyPreview() { const r = legacyPreview_(); Logger.log(JSON.stringify(r, null, 1)); return r; }
+function legacyImport() {
+  let r = { remaining: 1 }, n = 0, c = 0;
+  const t0 = Date.now();
+  while (r.remaining && Date.now() - t0 < 300000) { r = legacyImport_({ full_name: 'ผู้ดูแล (ตัวแก้ไข Apps Script)', username: 'admin' }, 60); n += r.imported; c += r.copied; if (!r.imported) break; }
+  const msg = 'นำเข้า ' + n + ' รายการ ไฟล์ ' + c + ' ไฟล์ · เหลือ ' + r.remaining + (r.remaining ? ' (กด Run อีกครั้งเพื่อทำต่อ)' : ' — ครบแล้ว') + (r.errors && r.errors.length ? '\nไฟล์ที่คัดลอกไม่ได้:\n' + r.errors.join('\n') : '');
+  Logger.log(msg); return msg;
 }
