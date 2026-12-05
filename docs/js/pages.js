@@ -122,7 +122,13 @@
     const ys = A.years();
     return `<div class="flex g2 scroll-x" style="padding:.2rem 0">${opt.noAll ? '' : `<a class="chip ${cur === 'all' ? 'on' : ''}" href="${href('all')}">ทุกปี</a>`}${ys.map(y => `<a class="chip ${String(cur) === String(y) ? 'on' : ''}" href="${href(y)}">ปีการศึกษา ${y}</a>`).join('')}</div>`;
   };
-  const curYear = q => { const y = q.get('y'); return y == null ? String(A.settings.cur_year || A.years()[0] || 'all') : y; };
+  // ค่าเริ่มต้น: ปีการศึกษาปัจจุบัน ถ้าปีนั้นยังไม่มีผลงาน → ปีล่าสุดที่มีผลงาน (ไม่มีเลย → ทุกปี)
+  const curYear = q => {
+    const y = q.get('y'); if (y != null) return y;
+    const cy = +A.settings.cur_year, has = A.memo('yearsWithData', () => [...new Set(A.recs.map(r => +r.year).filter(Boolean))].sort((a, b) => b - a));
+    if (cy && has.includes(cy)) return String(cy);
+    return has.length ? String(has[0]) : String(cy || 'all');
+  };
   const qs = o => { const p = new URLSearchParams(); Object.keys(o).forEach(k => { if (o[k] !== '' && o[k] != null) p.set(k, o[k]); }); const s = p.toString(); return s ? '?' + s : ''; };
   const isHigh = r => /ชาติ/.test(A.lk(r.level_id).name);
   const avatar = (n, size) => `<span class="avatar" style="${A.avatarBg(n)};${size ? `width:${size}rem;height:${size}rem;font-size:${size / 2.4}rem;border-radius:${size / 2.6}rem` : ''}">${esc(A.initials(n))}</span>`;
