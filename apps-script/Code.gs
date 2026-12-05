@@ -472,7 +472,7 @@ function syncUsers_(force, minGapMs) {
     const localNames = {}; rows.filter(u => u.source === 'local').forEach(u => { localNames[String(u.username).toLowerCase()] = 1; });
     const byExt = {}; rows.filter(u => u.source === 'portal').forEach(u => { byExt[u.ext_id] = u; });
     const seen = {};
-    let added = 0;
+    let added = 0, usersChanged = false;
     (data.users || []).forEach(p => {
       const uname = String(p.username || '').trim();
       if (!uname || localNames[uname.toLowerCase()]) return;
@@ -486,13 +486,15 @@ function syncUsers_(force, minGapMs) {
     let off = 0;
     rows.forEach(u => { if (u.source === 'portal' && !seen[u.ext_id] && String(u.active) === '1') { u.active = 0; off++; } });
     if (JSON.stringify(rows.map(u => SHEETS.users.reduce((o, c) => (o[c] = cell_(u[c]), o), {}))) !== before) {
-      writeAll_('users', rows); bump_('uv'); _users = null;
+      writeAll_('users', rows); bump_('uv'); _users = null; usersChanged = true;
     }
     // ชั้นเรียนจากหน้าเว็บรวม → ใช้เรียงลำดับชั้นในตัวกรอง
     const classes = (data.classes || []).map(c => c.name).filter(Boolean);
     if (classes.length && JSON.stringify(classes) !== prop_('classes')) { setProp_('classes', JSON.stringify(classes)); bump_('sv'); }
+    lock.releaseLock();
+    if (usersChanged) { try { relinkImported_(); } catch (e) { console.error('relink', e); } }
     return { ok: true, msg: 'ผู้ใช้ ' + (data.users || []).length + ' คน (ใหม่ ' + added + ', ปิด ' + off + ')', added: added };
-  } finally { lock.releaseLock(); }
+  } finally { try { lock.releaseLock(); } catch (e) { } }
 }
 
 /** ซิงค์รายชื่อนักเรียนจากระบบประเมินสมรรถนะ */
@@ -515,6 +517,7 @@ function syncStudents_(force) {
     setProp_('stu_ver', data.ver || '');
     bump_('sv');
   } finally { lock.releaseLock(); }
+  try { relinkImported_(); } catch (e) { console.error('relink', e); }
   return { ok: true, msg: 'นักเรียน ' + list.length + ' คน' };
 }
 
@@ -989,7 +992,7 @@ function legacyCtx_(dry) {
   const ensure = (kind, name, points, color, icon) => {
     const id = find(kind, n => n.replace(/\s+/g, '') === name.replace(/\s+/g, ''));
     if (id) return id;
-    const l = { id: (dry ? 'new_' : newId_(kind[0])), kind: kind, name: name, points: points, color: color, icon: icon, sort: lks.filter(x => x.kind === kind).length + 1, active: 1 };
+    const l = { id: (dry ? 'new_' + kind + '_' + lks.length : newId_(kind[0])), kind: kind, name: name, points: points, color: color, icon: icon, sort: lks.filter(x => x.kind === kind).length + 1, active: 1 };
     lks.push(l); created.push(l);
     return l.id;
   };
@@ -1148,3 +1151,31 @@ function legacyImport() {
   const msg = 'นำเข้า ' + n + ' รายการ ไฟล์ ' + c + ' ไฟล์ · เหลือ ' + r.remaining + (r.remaining ? ' (กด Run อีกครั้งเพื่อทำต่อ)' : ' — ครบแล้ว') + (r.errors && r.errors.length ? '\nไฟล์ที่คัดลอกไม่ได้:\n' + r.errors.join('\n') : '');
   Logger.log(msg); return msg;
 }
+
+/** ผลงานที่นำเข้าจากระบบเดิม: ชื่อที่ยังจับคู่ไม่ได้ → ลองจับคู่กับรายชื่อนักเรียน/ครูล่าสุด (เรียกอัตโนมัติหลังซิงค์รายชื่อ) */
+function relinkImported_() {
+  const recs = readAll_('records').filter(r => r.created_by === 'import');
+  if (!recs.length) return 0;
+  const ctx = legacyCtx_(true);
+  const changed = [];
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const idx = rowIndex_('records');
+    recs.forEach(r => {
+      let ps; try { ps = JSON.parse(r.people || '[]'); } catch (e) { return; }
+      let ch = false;
+      ps = ps.map(p => {
+        if (p.t !== 'x') return p;
+        const k = normName_(p.n);
+        if (r.kind !== 't' && ctx.stuBy[k] && !ctx.stuDup[k]) { ch = true; const s = ctx.stuBy[k]; return { t: 's', id: s.id, n: s.name, c: s.cls }; }
+        if (ctx.usrBy[k]) { ch = true; const u = ctx.usrBy[k]; return { t: 't', id: u.id, n: u.full_name, c: '' }; }
+        return p;
+      });
+      if (ch && idx[r.id]) { r.people = JSON.stringify(ps); writeRow_('records', idx[r.id], r); changed.push(r.id); }
+    });
+    if (changed.length) bumpData_(changed.length > 40 ? [] : changed, [], changed.length > 40);
+  } finally { lock.releaseLock(); }
+  return changed.length;
+}
+/** รันในตัวแก้ไขได้: จับคู่ชื่อผลงานที่นำเข้าจากระบบเดิมใหม่ */
+function relinkPeople() { const n = relinkImported_(); Logger.log('จับคู่ชื่อเพิ่ม ' + n + ' รายการ'); return n; }

@@ -214,6 +214,15 @@ http.createServer((req, res) => {
       save(); res.end('ok');
     }); return;
   }
+  // เปลี่ยนรายชื่อจำลองของหน้าเว็บรวม/ระบบประเมินสมรรถนะ: POST {users?, students?}
+  if (u.pathname === '/__portal' && req.method === 'POST') {
+    let body = ''; req.on('data', c => { body += c; }); req.on('end', () => {
+      const b = JSON.parse(body);
+      if (b.users) S.portal.users = b.users;
+      if (b.students) S.portal.students = b.students;
+      save(); res.end('ok');
+    }); return;
+  }
   if (u.pathname === '/__cron') { runGas('cron'); save(); res.end('ok'); return; }
   // ดูโครงสร้างโฟลเดอร์/ไฟล์ใน Drive จำลอง
   if (u.pathname === '/__drive') {
