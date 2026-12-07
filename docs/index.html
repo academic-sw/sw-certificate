@@ -137,8 +137,16 @@
     @media (hover: hover) and (min-width: 1024px) { #tnav .dd:hover > .dd-menu { display: block; } #tnav .dd::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: .5rem; } }
     .tn-user { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .3rem; border-radius: .9rem; }
     .tn-user:hover { background: var(--hover); }
-    .add-top { color: #fff; background: linear-gradient(135deg, #f59e0b, #10b981); box-shadow: 0 10px 20px -10px #10b981; position: relative; overflow: hidden; font-weight: 800; }
-    .add-top::before { content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); transform: skewX(-20deg); animation: shine 3.2s infinite; }
+    .add-top { color: #fff; background: linear-gradient(120deg, #f59e0b, #fbbf24 35%, #10b981 70%, #059669); background-size: 220% 220%; position: relative; overflow: hidden; font-weight: 800; padding-left: 1rem; padding-right: 1.15rem; text-shadow: 0 1px 2px rgba(0,0,0,.25); animation: addGlow 2.4s ease-in-out infinite, addBg 6s ease-in-out infinite; transition: transform .2s; }
+    .add-top:hover { color: #fff; transform: translateY(-1px) scale(1.05); }
+    .add-top i { animation: twinkle 2.4s ease-in-out infinite; }
+    .add-top::after { content: '\2726'; position: absolute; right: .3rem; top: .12rem; font-size: .55rem; color: #fff; animation: twinkle 1.6s ease-in-out infinite; }
+    @keyframes addGlow { 0%, 100% { box-shadow: 0 0 0 2px rgba(251,191,36,.45), 0 0 10px 0 rgba(251,191,36,.4), 0 10px 22px -8px #10b981; } 50% { box-shadow: 0 0 0 3px rgba(251,191,36,.9), 0 0 26px 6px rgba(251,191,36,.6), 0 10px 22px -8px #10b981; } }
+    @keyframes addBg { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+    @keyframes twinkle { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+    #bnav .fab { animation: addGlow 2.4s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) { .add-top, .add-top::before, .add-top::after, .add-top i, #bnav .fab { animation: none !important; } }
+    .add-top::before { content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent); transform: skewX(-20deg); animation: shine 2.4s infinite; }
     @media (max-width: 767.98px) { .add-top { display: none !important; } } /* มือถือใช้ปุ่ม + ที่แถบล่าง (ปุ่มบันทึกมีปุ่มเดียว) */
     #mmenu { position: fixed; left: 0; right: 0; top: var(--top-h); bottom: 0; z-index: 45; background: rgba(15,23,42,.45); backdrop-filter: blur(2px); display: none; }
     body.mm-open #mmenu { display: block; }
@@ -356,12 +364,12 @@
   <div id="toasts"></div>
   <div id="busy"><div class="busy-box"><div class="spin"></div><p id="busy-t" class="b7 muted sm center">กำลังดำเนินการ...</p><div id="busy-p" class="prog hide"><i></i></div></div></div>
   <div id="print"></div>
-  <script src="config.js?v=2.3.4"></script>
-  <script src="js/core.js?v=2.3.4"></script>
-  <script src="js/staff.js?v=2.3.4"></script>
-  <script src="js/pages.js?v=2.3.4"></script>
-  <script src="js/form.js?v=2.3.4"></script>
-  <script src="js/admin.js?v=2.3.4"></script>
+  <script src="config.js?v=2.3.5"></script>
+  <script src="js/core.js?v=2.3.5"></script>
+  <script src="js/staff.js?v=2.3.5"></script>
+  <script src="js/pages.js?v=2.3.5"></script>
+  <script src="js/form.js?v=2.3.5"></script>
+  <script src="js/admin.js?v=2.3.5"></script>
   <script>App.start();</script>
 </body>
 </html>

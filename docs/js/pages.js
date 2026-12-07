@@ -567,6 +567,7 @@
   /* รายงานสรุป                                                           */
   /* ================================================================ */
   A.page('report', async (view, args, q) => {
+    if (!A.can('admin')) { view.innerHTML = `<div class="card">${empty('หน้ารายงานสรุปผลงานสำหรับผู้ดูแลระบบเท่านั้น', 'lock')}</div>`; return; }
     const y = curYear(q), t = q.get('t') || '';
     const recs = A.filter({ y: y === 'all' ? '' : y, t, st: 'counted' });
     const lv = A.L('level', true).filter(l => recs.some(r => r.level_id === l.id));

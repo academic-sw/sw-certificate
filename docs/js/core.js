@@ -374,7 +374,7 @@
     ['แฟ้มสะสมผลงาน'],
     ['people', 'รายบุคคล', 'id-card', 'people'],
     ['classes', 'ตามชั้นเรียน', 'school'],
-    ['report', 'รายงานสรุป', 'file-lines'],
+    ['report', 'รายงานสรุป', 'file-lines', null, 'admin'],
     ['จัดการระบบ', 'admin'],
     ['admin/lookups', 'ข้อมูลพื้นฐาน', 'tags', null, 'admin'],
     ['admin/users', 'ผู้ใช้งาน', 'users-gear', null, 'admin'],
