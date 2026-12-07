@@ -101,7 +101,7 @@
   function saveCache() {
     LS.set('cert2_d', { dv: A.dv, cols: A.cols, rows: [...A.raw.values()], lookups: A.lookups.map(l => [l.id, l.kind, l.name, l.points, l.color, l.icon, l.sort, l.active ? 1 : 0]), settings: A.settings });
   }
-  A.userName = id => (A.usersById.get(id) || {}).name || (id === 'admin' ? 'ผู้ดูแลระบบ' : '-');
+  A.userName = id => (A.usersById.get(id) || {}).name || (A.staffById && A.staffById.get(id) || {}).n || (String(id).startsWith('n:') ? String(id).slice(2) : '') || (id === 'admin' ? 'ผู้ดูแลระบบ' : '-');
   A.recBy = r => r.created_by === 'guest' ? (r.submitter || 'ไม่ระบุชื่อ') + ' (ไม่ได้เข้าสู่ระบบ)' : r.created_by === 'import' ? (r.submitter || 'นำเข้าจากระบบเดิม') : A.userName(r.created_by);
 
   /** ผลจากการบันทึก/แก้ไข → ปรับข้อมูลในเครื่องทันที (ไม่ต้องโหลดใหม่ทั้งชุด) */
@@ -441,7 +441,7 @@
         const ppl = A.memo('allPeople', () => {
           const m = new Map();
           A.students.forEach(s => m.set('s:' + s.id, { key: 's:' + s.id, n: s.name, sub: s.cls }));
-          A.users.filter(u => u.active && u.source === 'portal').forEach(u => m.set('t:' + u.id, { key: 't:' + u.id, n: u.name, sub: u.position || 'ครู' }));
+          A.staff.forEach(x => { const p = A.staffPerson(x); m.set(A.pkey(p), { key: A.pkey(p), n: x.n, sub: x.pos }); });
           A.peopleStats(A.recs).forEach(p => { if (!m.has(p.key)) m.set(p.key, { key: p.key, n: p.n, sub: p.c || '' }); });
           return [...m.values()];
         });

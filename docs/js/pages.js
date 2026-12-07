@@ -412,8 +412,8 @@
     const base = () => {
       const m = new Map(stats.filter(p => p.t === tab).map(p => [p.key, p]));
       if (all && tab === 's') A.students.forEach(s => { if (!m.has('s:' + s.id)) m.set('s:' + s.id, { key: 's:' + s.id, t: 's', id: s.id, n: s.name, c: s.cls, recs: [], coach: 0, score: 0 }); });
-      if (all && tab === 't') A.users.filter(u => u.active && u.source === 'portal').forEach(u => { if (!m.has('t:' + u.id)) m.set('t:' + u.id, { key: 't:' + u.id, t: 't', id: u.id, n: u.name, c: u.position, recs: [], coach: 0, score: 0 }); });
-      if (tab === 't') m.forEach(p => { p.c = (A.usersById.get(p.id) || {}).position || p.c || ''; });
+      if (all && tab === 't') A.staff.forEach(x => { const p = A.staffPerson(x), k = A.pkey(p); if (!m.has(k)) m.set(k, { key: k, t: 't', id: p.id, n: x.n, c: x.pos, recs: [], coach: 0, score: 0 }); });
+      if (tab === 't') m.forEach(p => { p.c = (A.staffOf(p.id, p.n) || {}).pos || (A.usersById.get(p.id) || {}).position || p.c || ''; });
       let list = [...m.values()];
       if (cls) list = list.filter(p => p.c === cls);
       if (qq) { const toks = qq.toLowerCase().split(/\s+/); list = list.filter(p => toks.every(t => (p.n + ' ' + (p.c || '')).toLowerCase().includes(t))); }
@@ -445,8 +445,9 @@
     const allRecs = A.filter({ who: key });
     const recs = y ? allRecs.filter(r => String(r.year) === y) : allRecs;
     const stu = t === 's' ? A.stuById.get(id) : null, usr = t === 't' ? A.usersById.get(id) : null;
-    const name = (stu && stu.name) || (usr && usr.name) || personFromRecs(key) || id;
-    const sub = stu ? `นักเรียนชั้น ${stu.cls} เลขที่ ${stu.no}` : usr ? (usr.position || 'ครู') : t === 's' ? 'นักเรียน' : 'บุคคล / ทีม';
+    const name = (stu && stu.name) || (usr && usr.name) || personFromRecs(key) || (A.staffById.get(id) || {}).n || (id.startsWith('n:') ? id.slice(2) : id);
+    const stf = t === 't' ? A.staffOf(id, name) : null;
+    const sub = stu ? `นักเรียนชั้น ${stu.cls} เลขที่ ${stu.no}` : stf ? stf.pos : usr ? (usr.position || 'ครู') : t === 's' ? 'นักเรียน' : t === 't' ? 'ครู / บุคลากร' : 'บุคคล / ทีม';
     const own = recs.filter(r => r.people.some(p => A.pkey(p) === key)), coached = recs.filter(r => !r.people.some(p => A.pkey(p) === key));
     const score = own.reduce((a, r) => a + A.score(r), 0);
     const best = own.slice().sort((a, b) => (A.lk(b.level_id).points - A.lk(a.level_id).points))[0];

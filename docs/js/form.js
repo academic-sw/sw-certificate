@@ -2,8 +2,8 @@
 (function () {
   'use strict';
   const A = window.App, { $, $$, esc, nf, fmtD, KIND } = A;
-  const PREFIX = /^(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|นางสาว|นาย|นาง|น\.ส\.|ว่าที่\s*ร\.ต\.|ดร\.)\s*/;
-  const norm = s => String(s || '').replace(PREFIX, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const norm = A.normName;
+  const STU_PREFIX = ['เด็กชาย', 'เด็กหญิง', 'นาย', 'นางสาว'];
 
   A.page('add', (view, args, q) => form(view, null, q.get('from') ? A.byId.get(q.get('from')) : null));
   A.page('edit', (view, args) => form(view, A.byId.get(args[0])));
@@ -23,7 +23,8 @@
       files: [], existing: rec ? rec.files.slice() : [], split: false,
     };
     if (rec) { const auto = A.termOf(rec.date); S.manualTerm = String(auto.year) !== String(rec.year) || String(auto.term) !== String(rec.term); }
-    let dirty = false, pickTab = S.kind === 't' ? 't' : S.kind === 'o' ? 'x' : 's', pickCls = '', pickQ = '';
+    let dirty = false, pickTab = S.kind === 't' ? 't' : S.kind === 'o' ? 'x' : 's', pickGrp = '', pickQ = '';
+    const stu = { pre: A.LS.get('cert2_spre', ''), first: '', last: '', cls: A.LS.get('cert2_scls', '') };
     const touch = () => { dirty = true; };
     A.guard = () => !dirty;
 
@@ -127,22 +128,36 @@
         return;
       }
       if (pickTab === 's') {
-        const toks = pickQ.toLowerCase().split(/\s+/).filter(Boolean);
-        let list = A.students;
-        if (pickCls) list = list.filter(s => s.cls === pickCls);
-        if (toks.length) list = list.filter(s => toks.every(t => (s.name + ' ' + s.cls + ' ' + s.id).toLowerCase().includes(t)));
-        const show = (pickCls || toks.length) ? list.slice(0, 150) : [];
-        box.innerHTML = `<div class="grid md-gc3" style="gap:.6rem"><select class="inp" data-pcls><option value="">— เลือกชั้น —</option>${A.classes.map(c => `<option ${c === pickCls ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-          <input class="inp md-span2" data-pq value="${esc(pickQ)}" placeholder="ค้นหาชื่อ / เลขประจำตัวนักเรียน..." autocomplete="off"></div>
-          ${pickCls ? `<button type="button" class="btn btn-ghost btn-sm mt2" data-allcls><i class="fa-solid fa-users"></i> เลือกทั้งห้อง ${esc(pickCls)} (${nf(list.length)} คน)</button>` : ''}
-          <div class="pick-list mt2">${show.length ? show.map(s => { const p = { t: 's', id: s.id, n: s.name, c: s.cls }; return `<div class="pick-it ${has(p) ? 'sel' : ''}" data-pick='${esc(JSON.stringify(p))}'><i class="fa-${has(p) ? 'solid fa-square-check ink' : 'regular fa-square muted'}"></i><span class="f1">${esc(s.name)}</span><span class="xs muted">${esc(s.cls)} เลขที่ ${s.no}</span></div>`; }).join('')
-            : `<p class="sm muted p4 center">${A.students.length ? 'เลือกชั้นหรือพิมพ์ชื่อเพื่อค้นหานักเรียน' : 'ยังไม่มีรายชื่อนักเรียน (ผู้ดูแลต้องซิงค์จากระบบประเมินสมรรถนะ) — ใช้แท็บ "พิมพ์ชื่อเอง" แทนได้'}</p>`}</div>`;
+        box.innerHTML = `<div class="grid md-gc4" style="gap:.6rem">
+            <div><label class="lbl">คำนำหน้า <span class="req">*</span></label><select class="inp" data-spre><option value="">— เลือก —</option>${STU_PREFIX.map(x => `<option ${x === stu.pre ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+            <div><label class="lbl">ชื่อ <span class="req">*</span></label><input class="inp" data-sfirst value="${esc(stu.first)}" placeholder="ชื่อ (ไม่ต้องใส่คำนำหน้า)" maxlength="60" autocomplete="off"></div>
+            <div><label class="lbl">นามสกุล <span class="req">*</span></label><input class="inp" data-slast value="${esc(stu.last)}" placeholder="นามสกุล" maxlength="60" autocomplete="off"></div>
+            <div><label class="lbl">ชั้น / ห้อง</label><input class="inp" data-scls value="${esc(stu.cls)}" list="dl-cls" placeholder="เช่น ม.1/1" maxlength="20" autocomplete="off"><datalist id="dl-cls">${A.classes.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+          </div>
+          <div class="flex ic g2 wrap mt3"><button type="button" class="btn btn-primary btn-sm" data-addstu><i class="fa-solid fa-user-plus"></i> เพิ่มนักเรียน</button><span class="xs muted">กด Enter เพื่อเพิ่มได้ทันที · คำนำหน้าและชั้นจะจำไว้ให้คนถัดไป</span></div>`;
+        if (keepFocus) { const i = v('[data-sfirst]'); if (i) i.focus(); }
+        return;
       } else {
         const toks = pickQ.toLowerCase().split(/\s+/).filter(Boolean);
-        const list = A.users.filter(u => u.active && u.id !== 'admin' && (!toks.length || toks.every(t => (u.name + ' ' + u.position).toLowerCase().includes(t))));
-        box.innerHTML = `<input class="inp" data-pq value="${esc(pickQ)}" placeholder="ค้นหาชื่อครู / บุคลากร..." autocomplete="off">
-          ${A.me ? `<button type="button" class="btn btn-ghost btn-sm mt2" data-addme><i class="fa-solid fa-user-plus"></i> เพิ่มตัวฉัน (${esc(A.me.name)})</button>` : ''}
-          <div class="pick-list mt2">${list.slice(0, 150).map(u => { const p = { t: 't', id: u.id, n: u.name }; return `<div class="pick-it ${has(p) ? 'sel' : ''}" data-pick='${esc(JSON.stringify(p))}'><i class="fa-${has(p) ? 'solid fa-square-check ink' : 'regular fa-square muted'}"></i><span class="f1">${esc(u.name)}</span><span class="xs muted">${esc(u.position || '')}</span></div>`; }).join('') || '<p class="sm muted p4 center">ไม่พบรายชื่อ</p>'}</div>`;
+        const inGrp = x => !pickGrp || (pickGrp.startsWith('c:') ? x.cat === pickGrp.slice(2) : x.g === pickGrp.slice(2));
+        const list = A.staff.filter(x => inGrp(x) && (!toks.length || toks.every(t => (x.n + ' ' + x.g + ' ' + x.pos).toLowerCase().includes(t))));
+        const grpOpts = A.STAFF_CATS.map(c => {
+          const gs = [...new Set(A.staff.filter(x => x.cat === c).map(x => x.g))];
+          const all = `<option value="c:${esc(c)}" ${pickGrp === 'c:' + c ? 'selected' : ''}>${esc(c)}${gs.length > 1 ? ' (ทั้งหมด)' : ''}</option>`;
+          return all + (gs.length > 1 ? `<optgroup label="${esc(c)}">${gs.map(g => `<option value="g:${esc(g)}" ${pickGrp === 'g:' + g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</optgroup>` : '');
+        }).join('');
+        let lastG = '';
+        const rows = list.map(x => {
+          const p = A.staffPerson(x);
+          const head = x.g !== lastG ? `<p class="nav-lbl" style="padding-left:.8rem;position:sticky;top:0;background:var(--card);z-index:1">${x.cat === 'กลุ่มสาระ' ? 'กลุ่มสาระ' : ''}${esc(x.g)}</p>` : '';
+          lastG = x.g;
+          const note = x.cat === 'ผู้บริหาร' || /อัตราจ้าง|พนักงาน/.test(x.pos) ? x.pos : '';
+          return head + `<div class="pick-it ${has(p) ? 'sel' : ''}" data-pick='${esc(JSON.stringify(p))}'><i class="fa-${has(p) ? 'solid fa-square-check ink' : 'regular fa-square muted'}"></i><span class="f1">${esc(x.n)}</span><span class="xs muted">${esc(note)}</span></div>`;
+        }).join('');
+        box.innerHTML = `<div class="grid md-gc3" style="gap:.6rem"><select class="inp" data-pgrp><option value="">— ทุกหมวด (ผู้บริหาร / กลุ่มสาระ / อื่น ๆ) —</option>${grpOpts}</select>
+          <input class="inp md-span2" data-pq value="${esc(pickQ)}" placeholder="ค้นหาชื่อผู้บริหาร / ครู / บุคลากร..." autocomplete="off"></div>
+          <div class="flex g2 wrap mt2">${A.me ? `<button type="button" class="btn btn-ghost btn-sm" data-addme><i class="fa-solid fa-user-plus"></i> เพิ่มตัวฉัน (${esc(A.me.name)})</button>` : ''}${pickGrp && list.length ? `<button type="button" class="btn btn-ghost btn-sm" data-allgrp><i class="fa-solid fa-users"></i> เลือกทั้งหมดในหมวดนี้ (${nf(list.length)} คน)</button>` : ''}</div>
+          <div class="pick-list mt2" style="max-height:22rem">${rows || '<p class="sm muted p4 center">ไม่พบรายชื่อ</p>'}</div>`;
       }
       if (keepFocus) { const i = v('[data-pq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
     };
@@ -151,14 +166,18 @@
       if (S.kind === 't') { box.innerHTML = ''; return; }
       box.innerHTML = `<label class="lbl"><i class="fa-solid fa-person-chalkboard"></i> ครูผู้ฝึกสอน / ครูผู้ควบคุม (ถ้ามี)</label>
         <div class="flex g2 wrap">${S.coaches.map((p, i) => `<span class="pchip" style="background:rgba(139,92,246,.14);color:#7c3aed">${esc(p.n)}<button type="button" data-uncoach="${i}"><i class="fa-solid fa-xmark"></i></button></span>`).join('')}
-        <select class="inp" data-coach style="max-width:20rem;min-height:2.2rem;padding:.3rem 2rem .3rem .8rem;font-size:.88rem"><option value="">+ เพิ่มครูผู้ฝึกสอน</option>${A.users.filter(u => u.active && u.id !== 'admin' && !S.coaches.some(c => c.id === u.id)).map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></div>`;
+        <select class="inp" data-coach style="max-width:20rem;min-height:2.2rem;padding:.3rem 2rem .3rem .8rem;font-size:.88rem"><option value="">+ เพิ่มครูผู้ฝึกสอน</option>${[...new Set(A.staff.map(x => x.g))].map(g => `<optgroup label="${esc(g)}">${A.staff.filter(x => x.g === g && !S.coaches.some(c => A.pkey(c) === A.pkey(A.staffPerson(x)))).map(x => `<option value="${esc(x.id)}">${esc(x.n)}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
     };
     const matchName = name => {
       const n = norm(name);
       const s = A.students.filter(x => norm(x.name) === n);
       if (s.length === 1) return { t: 's', id: s[0].id, n: s[0].name, c: s[0].cls };
+      const st = A.staff.filter(x => norm(x.n) === n);
+      if (st.length === 1) return A.staffPerson(st[0]);
       const u = A.users.filter(x => x.active && norm(x.name) === n);
       if (u.length === 1) return { t: 't', id: u[0].id, n: u[0].name };
+      const m = /^(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.)\s*(.+)$/.exec(name.trim());
+      if (m) { const full = (m[1] === 'ด.ช.' ? 'เด็กชาย' : m[1] === 'ด.ญ.' ? 'เด็กหญิง' : m[1]) + m[2].replace(/\s+/g, ' '); return { t: 's', id: 'n:' + full, n: full }; }
       return { t: 'x', id: '', n: name.trim() };
     };
 
@@ -206,7 +225,8 @@
       if (pk) { const p = JSON.parse(pk.dataset.pick); if (has(p)) { S.people = S.people.filter(x => A.pkey(x) !== A.pkey(p)); fixFileIdx(); } else add(p); drawChosen(); drawPicker(); return; }
       const up = t.closest('[data-unpick]'); if (up) { removePerson(+up.dataset.unpick); return; }
       if (t.closest('[data-unall]')) { if (await A.confirm('ล้างรายชื่อผู้ได้รับทั้งหมด?')) { S.people = []; S.files.forEach(f => { f.p = -1; }); drawChosen(); drawPicker(); } return; }
-      if (t.closest('[data-allcls]')) { A.students.filter(s => s.cls === pickCls).forEach(s => add({ t: 's', id: s.id, n: s.name, c: s.cls })); drawChosen(); drawPicker(); return; }
+      if (t.closest('[data-addstu]')) { addStudent(); return; }
+      if (t.closest('[data-allgrp]')) { $$('[data-pick]', v('[data-picker]')).forEach(el => add(JSON.parse(el.dataset.pick))); drawChosen(); drawPicker(); return; }
       if (t.closest('[data-addme]')) { add({ t: 't', id: A.me.id, n: A.me.name }); drawChosen(); drawPicker(); return; }
       if (t.closest('[data-addschool]')) { add({ t: 'x', id: '', n: A.settings.school || 'โรงเรียน' }); drawChosen(); return; }
       if (t.closest('[data-addmanual]')) {
@@ -231,11 +251,30 @@
     });
     view.addEventListener('input', e => {
       if (e.target.matches('[data-pq]')) { pickQ = e.target.value; debPick(); }
+      if (e.target.matches('[data-sfirst]')) stu.first = e.target.value;
+      if (e.target.matches('[data-slast]')) stu.last = e.target.value;
+      if (e.target.matches('[data-scls]')) stu.cls = e.target.value;
     });
+    view.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('[data-sfirst],[data-slast],[data-scls],[data-spre]')) { e.preventDefault(); addStudent(); } });
+    function addStudent() {
+      stu.pre = v('[data-spre]').value; stu.first = v('[data-sfirst]').value; stu.last = v('[data-slast]').value; stu.cls = v('[data-scls]').value;
+      let first = stu.first.replace(/^(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|นางสาว|น\.ส\.|นาย)\s*/, '').replace(/\s+/g, ' ').trim();
+      let last = stu.last.replace(/\s+/g, ' ').trim();
+      if (!last && first.includes(' ')) { last = first.slice(first.indexOf(' ') + 1); first = first.slice(0, first.indexOf(' ')); }
+      const miss = [!stu.pre && 'คำนำหน้า', !first && 'ชื่อ', !last && 'นามสกุล'].filter(Boolean);
+      if (miss.length) { A.toast('กรุณากรอก: ' + miss.join(', '), 'err'); const f = v(!stu.pre ? '[data-spre]' : !first ? '[data-sfirst]' : '[data-slast]'); if (f) f.focus(); return; }
+      const n = stu.pre + first + ' ' + last, c = stu.cls.replace(/\s+/g, '').trim();
+      const p = { t: 's', id: 'n:' + n, n, c };
+      if (has(p)) { A.toast('มีชื่อนี้ในรายการแล้ว', 'err'); return; }
+      add(p); A.LS.set('cert2_spre', stu.pre); A.LS.set('cert2_scls', c); stu.cls = c;
+      stu.first = ''; stu.last = '';
+      drawChosen(); drawPicker(true);
+    }
     const debPick = A.debounce(() => drawPicker(true), 150);
     view.addEventListener('change', e => {
-      if (e.target.matches('[data-pcls]')) { pickCls = e.target.value; drawPicker(); }
-      if (e.target.matches('[data-coach]') && e.target.value) { const u = A.usersById.get(e.target.value); if (u) { S.coaches.push({ t: 't', id: u.id, n: u.name }); touch(); drawCoaches(); } }
+      if (e.target.matches('[data-pgrp]')) { pickGrp = e.target.value; drawPicker(); }
+      if (e.target.matches('[data-spre]')) { stu.pre = e.target.value; const i = v('[data-sfirst]'); if (i) i.focus(); }
+      if (e.target.matches('[data-coach]') && e.target.value) { const x = A.staffById.get(e.target.value); if (x) { S.coaches.push(A.staffPerson(x)); touch(); drawCoaches(); } }
       if (e.target.matches('[data-fwho]')) { S.files[+e.target.dataset.fwho].p = +e.target.value; touch(); }
       if (e.target.matches('[data-split]')) S.split = e.target.checked;
     });
