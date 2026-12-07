@@ -109,7 +109,7 @@
     const add = p => { if (!has(p)) { S.people.push(p); touch(); } };
     const drawChosen = () => {
       v('[data-pcount]').textContent = S.people.length;
-      v('[data-chosen]').innerHTML = S.people.length ? S.people.map((p, i) => `<span class="pchip"><span class="no">${i + 1}</span>${esc(p.n)}${p.c ? ` <span class="xs" style="opacity:.75">${esc(p.c)}</span>` : ''}<button type="button" data-unpick="${i}" aria-label="เอาออก"><i class="fa-solid fa-xmark"></i></button></span>`).join('') + (S.people.length > 1 ? `<button type="button" class="chip" data-unall style="color:var(--danger)"><i class="fa-solid fa-xmark"></i> ล้างทั้งหมด</button>` : '')
+      v('[data-chosen]').innerHTML = S.people.length ? S.people.map((p, i) => `<span class="pchip"><span class="no">${i + 1}</span>${esc(p.n)}${p.t === 's' ? ` <select data-pc="${i}" title="ชั้น / ห้อง" style="border:0;background:transparent;color:inherit;font:inherit;font-size:.75rem;font-weight:600;opacity:.85;cursor:pointer;max-width:5.5rem"><option value="">ชั้น?</option>${A.classes.map(c => `<option ${c === p.c ? 'selected' : ''}>${esc(c)}</option>`).join('')}${p.c && !A.classes.includes(p.c) ? `<option selected>${esc(p.c)}</option>` : ''}</select>` : p.c ? ` <span class="xs" style="opacity:.75">${esc(p.c)}</span>` : ''}<button type="button" data-unpick="${i}" aria-label="เอาออก"><i class="fa-solid fa-xmark"></i></button></span>`).join('') + (S.people.length > 1 ? `<button type="button" class="chip" data-unall style="color:var(--danger)"><i class="fa-solid fa-xmark"></i> ล้างทั้งหมด</button>` : '')
         : '<p class="sm muted"><i class="fa-solid fa-circle-info"></i> ยังไม่ได้เลือกผู้ได้รับรางวัล — ค้นหาแล้วแตะชื่อด้านล่างเพื่อเพิ่ม</p>';
       v('[data-splitbox]').classList.toggle('hide', !!S.id || S.people.length < 2);
       drawFiles(); dupCheck();
@@ -132,7 +132,7 @@
             <div><label class="lbl">คำนำหน้า <span class="req">*</span></label><select class="inp" data-spre><option value="">— เลือก —</option>${STU_PREFIX.map(x => `<option ${x === stu.pre ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
             <div><label class="lbl">ชื่อ <span class="req">*</span></label><input class="inp" data-sfirst value="${esc(stu.first)}" placeholder="ชื่อ (ไม่ต้องใส่คำนำหน้า)" maxlength="60" autocomplete="off"></div>
             <div><label class="lbl">นามสกุล <span class="req">*</span></label><input class="inp" data-slast value="${esc(stu.last)}" placeholder="นามสกุล" maxlength="60" autocomplete="off"></div>
-            <div><label class="lbl">ชั้น / ห้อง</label><input class="inp" data-scls value="${esc(stu.cls)}" list="dl-cls" placeholder="เช่น ม.1/1" maxlength="20" autocomplete="off"><datalist id="dl-cls">${A.classes.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+            <div><label class="lbl">ชั้น / ห้อง</label>${A.classPicker(stu.cls, 'data-scls')}</div>
           </div>
           <div class="flex ic g2 wrap mt3"><button type="button" class="btn btn-primary btn-sm" data-addstu><i class="fa-solid fa-user-plus"></i> เพิ่มนักเรียน</button><span class="xs muted">กด Enter เพื่อเพิ่มได้ทันที · คำนำหน้าและชั้นจะจำไว้ให้คนถัดไป</span></div>`;
         if (keepFocus) { const i = v('[data-sfirst]'); if (i) i.focus(); }
@@ -263,7 +263,9 @@
       if (!last && first.includes(' ')) { last = first.slice(first.indexOf(' ') + 1); first = first.slice(0, first.indexOf(' ')); }
       const miss = [!stu.pre && 'คำนำหน้า', !first && 'ชื่อ', !last && 'นามสกุล'].filter(Boolean);
       if (miss.length) { A.toast('กรุณากรอก: ' + miss.join(', '), 'err'); const f = v(!stu.pre ? '[data-spre]' : !first ? '[data-sfirst]' : '[data-slast]'); if (f) f.focus(); return; }
-      const n = stu.pre + first + ' ' + last, c = stu.cls.replace(/\s+/g, '').trim();
+      const c = A.normClass(stu.cls);
+      if (stu.cls.trim() && !c) { A.toast('ชั้น / ห้อง ไม่ถูกต้อง — เลือกจากรายการ เช่น ม.1/1', 'err'); const f = v('[data-scls]'); if (f) f.focus(); return; }
+      const n = stu.pre + first + ' ' + last;
       const p = { t: 's', id: 'n:' + n, n, c };
       if (has(p)) { A.toast('มีชื่อนี้ในรายการแล้ว', 'err'); return; }
       add(p); A.LS.set('cert2_spre', stu.pre); A.LS.set('cert2_scls', c); stu.cls = c;
@@ -273,6 +275,7 @@
     const debPick = A.debounce(() => drawPicker(true), 150);
     view.addEventListener('change', e => {
       if (e.target.matches('[data-pgrp]')) { pickGrp = e.target.value; drawPicker(); }
+      if (e.target.matches('[data-pc]')) { const p = S.people[+e.target.dataset.pc]; if (p) { p.c = e.target.value; touch(); } }
       if (e.target.matches('[data-spre]')) { stu.pre = e.target.value; const i = v('[data-sfirst]'); if (i) i.focus(); }
       if (e.target.matches('[data-coach]') && e.target.value) { const x = A.staffById.get(e.target.value); if (x) { S.coaches.push(A.staffPerson(x)); touch(); drawCoaches(); } }
       if (e.target.matches('[data-fwho]')) { S.files[+e.target.dataset.fwho].p = +e.target.value; touch(); }

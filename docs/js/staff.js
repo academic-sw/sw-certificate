@@ -87,8 +87,38 @@
   A.staffById = new Map(list.map(s => [s.id, s]));
   A.normName = norm;
   /** ผู้ใช้ในระบบที่ชื่อตรงกับบุคลากรคนนี้ (ถ้ามี) → ใช้ id เดิมเพื่อให้ผลงานผูกกับบัญชีที่เข้าสู่ระบบ */
-  A.staffUser = s => { const k = norm(s.n); return A.users.find(u => u.active && u.id !== 'admin' && norm(u.name) === k) || null; };
+  A.staffUser = s => { const k = norm(s.n); return (A.users || []).find(u => u.active && u.id !== 'admin' && norm(u.name) === k) || null; };
   A.staffPerson = s => { const u = A.staffUser(s); return { t: 't', id: u ? u.id : s.id, n: s.n }; };
   /** หาตำแหน่ง/สังกัดของบุคลากรจาก id หรือชื่อ */
   A.staffOf = (id, name) => A.staffById.get(id) || (name ? list.find(s => norm(s.n) === norm(name)) : null) || null;
+  /* ---------- ชั้นเรียน: ม.1/1–16, ม.2/1–16, ม.3/1–15, ม.4/1–11, ม.5/1–10, ม.6/1–10 ---------- */
+  const ROOMS = { 1: 16, 2: 16, 3: 15, 4: 11, 5: 10, 6: 10 };
+  A.CLASS_LIST = Object.keys(ROOMS).flatMap(g => Array.from({ length: ROOMS[g] }, (_, i) => `ม.${g}/${i + 1}`));
+  A.classes = A.CLASS_LIST.slice();
+  /** "ม1/1", "ม. 1 / 1", "1/1" → "ม.1/1" (เฉพาะห้องที่มีจริง) */
+  A.normClass = v => { const m = /^\s*(?:ม\.?)?\s*([1-6])\s*\/\s*(\d{1,2})\s*$/.exec(String(v || '')); const c = m ? `ม.${m[1]}/${+m[2]}` : ''; return A.CLASS_LIST.includes(c) ? c : ''; };
+  /** ช่องเลือกชั้นแบบพิมพ์ค้นหาได้ (input + datalist) */
+  A.classPicker = (cur, attr) => `<input class="inp" ${attr} value="${A.esc(cur || '')}" list="dl-cls" placeholder="พิมพ์ค้นหา หรือเลือก เช่น ม.1/1" maxlength="10" autocomplete="off"><datalist id="dl-cls">${A.classes.map(c => `<option value="${A.esc(c)}">`).join('')}</datalist>`;
+
+  /* ---------- ปรับรายชื่อผู้ได้รับจากข้อมูลเดิม ----------
+     - "1. เด็กชายก ข 2.เด็กชายค ง" ที่เก็บเป็นชื่อเดียว → แยกเป็นรายคน
+     - ชื่อที่ขึ้นต้นด้วย เด็กชาย/เด็กหญิง (หรือ นาย/นางสาว ในผลงานของนักเรียน) → นับเป็นนักเรียน
+     - ชื่อที่ตรงกับรายชื่อบุคลากร → นับเป็นครู */
+  const KID = /^(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.)\s*/, ADULT = /^(นาย|นางสาว|น\.ส\.)\s*/;
+  const staffByNorm = new Map(list.map(x => [norm(x.n), x]));
+  A.fixPeople = (people, kind) => {
+    const out = [];
+    (people || []).forEach(p => {
+      if (p.t !== 'x' || !p.n) { out.push(p); return; }
+      const parts = /^\s*1\s*[.)]/.test(p.n) ? p.n.split(/\s*\d{1,2}\s*[.)]\s*/).map(x => x.trim()).filter(Boolean) : [p.n];
+      parts.forEach(raw => {
+        let n = raw.replace(/\s+/g, ' ').trim().replace(/^ด\.ช\.\s*/, 'เด็กชาย').replace(/^ด\.ญ\.\s*/, 'เด็กหญิง').replace(/^(เด็กชาย|เด็กหญิง)\s+/, '$1');
+        const st = staffByNorm.get(norm(n));
+        if (st) out.push(A.staffPerson(st));
+        else if (KID.test(n) || (kind === 's' && ADULT.test(n))) out.push({ t: 's', id: 'n:' + n, n, c: p.c || '' });
+        else out.push(Object.assign({}, p, { n }));
+      });
+    });
+    return out;
+  };
 })();

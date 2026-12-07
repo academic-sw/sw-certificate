@@ -224,9 +224,10 @@
     };
     hbar('c-cat', 'cat', 'cat_id', 'c'); hbar('c-group', 'group', 'group_id', 'g'); hbar('c-award', 'award', 'award_id', 'a');
     // 5) ระดับชั้น
-    const grades = [1, 2, 3, 4, 5, 6];
-    const gcount = g => recs.reduce((a, r) => a + r.people.filter(p => p.t === 's' && (/ม\.\s*(\d)/.exec(p.c) || [])[1] === String(g)).length, 0);
-    chart($('#c-grade', view), { type: 'bar', data: { labels: grades.map(g => 'ม.' + g), datasets: [{ data: grades.map(gcount), backgroundColor: ['#38bdf8', '#22c55e', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444'], borderRadius: 8, maxBarThickness: 42 }] } }, i => goList({ ...base, lv: grades[i] }));
+    const gOf = p => (/ม\.\s*(\d)/.exec(p.c || '') || [])[1] || '0';
+    const gcount = g => recs.reduce((a, r) => a + r.people.filter(p => p.t === 's' && gOf(p) === String(g)).length, 0);
+    const grades = [1, 2, 3, 4, 5, 6].concat(gcount(0) ? [0] : []);
+    chart($('#c-grade', view), { type: 'bar', data: { labels: grades.map(g => g ? 'ม.' + g : 'ไม่ระบุชั้น'), datasets: [{ data: grades.map(gcount), backgroundColor: ['#38bdf8', '#22c55e', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444', '#94a3b8'], borderRadius: 8, maxBarThickness: 42 }] } }, i => goList({ ...base, lv: grades[i] }));
     // 6) เปรียบเทียบรายปี
     const ys = A.years().slice(0, 6).reverse(), all = A.filter({ t, st });
     const lv2 = A.L('level', true).filter(l => all.some(r => r.level_id === l.id));

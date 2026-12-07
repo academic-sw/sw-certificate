@@ -8,7 +8,7 @@
   const nf = n => Number(n || 0).toLocaleString('th-TH');
   const MS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const ML = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
-  const fmtD = (s, long) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); if (!m) return '-'; return `${+m[3]} ${(long ? ML : MS)[+m[2] - 1]} ${+m[1] + 543}`; };
+  const fmtD = (s, long) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); if (!m) return '-'; return `${+m[3]} ${(long ? ML : MS)[+m[2] - 1]} ${+m[1] > 2400 ? +m[1] : +m[1] + 543}`; };
   const fmtDT = s => { if (!s) return '-'; const d = new Date(s); if (isNaN(d)) return '-'; return `${d.getDate()} ${MS[d.getMonth()]} ${String(d.getFullYear() + 543).slice(2)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} น.`; };
   const ago = s => { const t = (Date.now() - new Date(s)) / 1000; if (!(t >= 0)) return ''; if (t < 60) return 'เมื่อสักครู่'; if (t < 3600) return Math.floor(t / 60) + ' นาทีที่แล้ว'; if (t < 86400) return Math.floor(t / 3600) + ' ชม.ที่แล้ว'; if (t < 30 * 86400) return Math.floor(t / 86400) + ' วันที่แล้ว'; return fmtDT(s); };
   const today = () => { const d = new Date(Date.now() + 7 * 3600e3); return d.toISOString().slice(0, 10); };
@@ -49,7 +49,7 @@
   A.termOf = date => {
     const s = A.settings, m = /^(\d{4})-(\d\d-\d\d)/.exec(date || today());
     if (!m) return { year: +s.cur_year || new Date().getFullYear() + 543, term: 1 };
-    const y = +m[1] + 543, md = m[2], t1 = s.term1_start || '05-16', t2 = s.term2_start || '11-01';
+    const y = (+m[1] > 2400 ? +m[1] : +m[1] + 543), md = m[2], t1 = s.term1_start || '05-16', t2 = s.term2_start || '11-01';
     if (md >= t1 && md < t2) return { year: y, term: 1 };
     if (md >= t2) return { year: y, term: 2 };
     return { year: y - 1, term: 2 };
@@ -65,6 +65,10 @@
   function toRec(row) {
     const r = {}; A.cols.forEach((c, i) => { r[c] = row[i] == null ? '' : String(row[i]); });
     r.people = pj(r.people, []); r.coaches = pj(r.coaches, []); r.files = pj(r.files, []);
+    // วันที่ที่บันทึกเป็น พ.ศ. (จากระบบเดิม เช่น 2568-08-31) → แปลงเป็น ค.ศ. ภายในระบบ เพื่อไม่ให้แสดงเป็นปี 3111
+    const dm = /^(\d{4})(-\d\d-\d\d.*)$/.exec(r.date || '');
+    if (dm && +dm[1] > 2400) r.date = (+dm[1] - 543) + dm[2];
+    r.people = A.fixPeople ? A.fixPeople(r.people, r.kind) : r.people;
     return r;
   }
   A.recText = r => {
@@ -95,7 +99,7 @@
     const order = s.classes || [];
     const found = [...new Set(A.students.map(x => x.cls))];
     const key = c => { const m = /(\d+)\s*\/\s*(\d+)/.exec(c); const i = order.indexOf(c); return i >= 0 ? i : m ? 1000 + (+m[1]) * 100 + (+m[2]) : 99999; };
-    A.classes = [...new Set([...order, ...found])].filter(Boolean).sort((a, b) => key(a) - key(b) || a.localeCompare(b, 'th'));
+    A.classes = [...new Set([...(A.CLASS_LIST || []), ...order, ...found])].filter(Boolean).sort((a, b) => key(a) - key(b) || a.localeCompare(b, 'th'));
     A.sv = s.sv; A.ver++;
   }
   function saveCache() {
@@ -320,7 +324,7 @@
       if (f.k && r.kind !== f.k) return false;
       if (f.st) { if (f.st === 'counted') { if (r.status === 'rejected') return false; } else if (r.status !== f.st) return false; }
       if (f.cls && !r.people.some(p => p.c === f.cls)) return false;
-      if (f.lv && !r.people.some(p => (/ม\.\s*(\d)/.exec(p.c) || [])[1] === String(f.lv))) return false;
+      if (f.lv && !r.people.some(p => String(f.lv) === '0' ? p.t === 's' && !/ม\.\s*\d/.test(p.c || '') : (/ม\.\s*(\d)/.exec(p.c) || [])[1] === String(f.lv))) return false;
       if (f.who && !r.people.some(p => A.pkey(p) === f.who) && !r.coaches.some(p => A.pkey(p) === f.who)) return false;
       if (f.mine && r.created_by !== A.me.id) return false;
       if (f.from && r.date < f.from) return false;
