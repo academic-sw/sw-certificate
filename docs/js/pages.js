@@ -183,7 +183,6 @@
         <div class="card md-span2 xl-span2"><div class="card-h"><p class="card-t"><i class="fa-solid fa-layer-group"></i>ตามประเภทผลงาน</p></div><div class="chart-box tall"><canvas id="c-cat"></canvas></div></div>
         <div class="card md-span2 xl-span2"><div class="card-h"><p class="card-t"><i class="fa-solid fa-book-open"></i>ตามกลุ่มสาระ / งานที่รับผิดชอบ</p></div><div class="chart-box tall"><canvas id="c-group"></canvas></div></div>
         <div class="card"><div class="card-h"><p class="card-t"><i class="fa-solid fa-medal"></i>รางวัลที่ได้รับ</p></div><div class="chart-box tall"><canvas id="c-award"></canvas></div></div>
-        <div class="card"><div class="card-h"><p class="card-t"><i class="fa-solid fa-school"></i>นักเรียนได้รางวัล ตามระดับชั้น</p></div><div class="chart-box"><canvas id="c-grade"></canvas></div></div>
         <div class="card md-span2 xl-span2"><div class="card-h"><p class="card-t"><i class="fa-solid fa-chart-simple"></i>เปรียบเทียบรายปีการศึกษา (แยกตามระดับ)</p></div><div class="chart-box"><canvas id="c-years"></canvas></div></div>
       </div>
       <div class="grid md-gc2 xl-gc3 mt4">
@@ -224,10 +223,6 @@
     };
     hbar('c-cat', 'cat', 'cat_id', 'c'); hbar('c-group', 'group', 'group_id', 'g'); hbar('c-award', 'award', 'award_id', 'a');
     // 5) ระดับชั้น
-    const gOf = p => (/ม\.\s*(\d)/.exec(p.c || '') || [])[1] || '0';
-    const gcount = g => recs.reduce((a, r) => a + r.people.filter(p => p.t === 's' && gOf(p) === String(g)).length, 0);
-    const grades = [1, 2, 3, 4, 5, 6].concat(gcount(0) ? [0] : []);
-    chart($('#c-grade', view), { type: 'bar', data: { labels: grades.map(g => g ? 'ม.' + g : 'ไม่ระบุชั้น'), datasets: [{ data: grades.map(gcount), backgroundColor: ['#38bdf8', '#22c55e', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444', '#94a3b8'], borderRadius: 8, maxBarThickness: 42 }] } }, i => goList({ ...base, lv: grades[i] }));
     // 6) เปรียบเทียบรายปี
     const ys = A.years().slice(0, 6).reverse(), all = A.filter({ t, st });
     const lv2 = A.L('level', true).filter(l => all.some(r => r.level_id === l.id));
@@ -246,7 +241,7 @@
   const FKEYS = ['q', 'y', 't', 'l', 'c', 'g', 'a', 'k', 'st', 'cls', 'lv', 'from', 'to', 'who', 'img', 's'];
   A.page('list', async (view, args, q) => {
     const f = {}; FKEYS.forEach(k => { f[k] = q.get(k) || ''; });
-    let mode = A.LS.get('cert2_view', 'grid'), shown = 24, selMode = false;
+    let mode = A.LS.get('cert2_view', 'grid'), page = 0, selMode = false;
     const opt = (list, cur, all) => `<option value="">${all}</option>` + list.map(x => `<option value="${esc(x[0])}" ${String(cur) === String(x[0]) ? 'selected' : ''}>${esc(x[1])}</option>`).join('');
     const lkOpt = (kind, cur, all) => opt(A.L(kind, true).map(l => [l.id, l.name]), cur, all);
     const adv = ['a', 'k', 'cls', 'lv', 'from', 'to', 'img'].some(k => f[k]);
@@ -285,14 +280,15 @@
       list = A.filter(f); if (sortFn[f.s]) list = list.slice().sort(sortFn[f.s]);
       const stu = new Set(), fl = list.reduce((a, r) => { r.people.forEach(p => { if (p.t === 's') stu.add(A.pkey(p)); }); return a + r.files.length; }, 0);
       $('[data-sum]', view).innerHTML = `พบ <b class="ink">${nf(list.length)}</b> รายการ · นักเรียน ${nf(stu.size)} คน · ไฟล์ ${nf(fl)} ไฟล์`;
-      const part = list.slice(0, shown);
+      if (page * A.PAGE >= list.length) page = 0;
+      const part = list.slice(page * A.PAGE, page * A.PAGE + A.PAGE);
       $('[data-res]', view).innerHTML = !list.length ? `<div class="card">${empty('ไม่พบผลงานตามเงื่อนไข', 'magnifying-glass')}</div>`
         : mode === 'grid' && !selMode ? `<div class="grid gauto">${part.map(A.recCard).join('')}</div>` : `<div class="card" style="overflow:hidden">${part.map(r => A.recLine(r, selMode)).join('')}</div>`;
       $$('[data-sel]', view).forEach(c => { c.checked = sel.has(c.dataset.sel); });
-      $('[data-more]', view).innerHTML = list.length > shown ? `<button class="btn btn-ghost" data-showmore>แสดงเพิ่ม (${nf(list.length - shown)} รายการ)</button>` : '';
+      $('[data-more]', view).innerHTML = A.pager(page, list.length);
     };
-    const sync = A.debounce(() => { shown = 24; A.setQuery(f, true); draw(); }, 200);
-    view.addEventListener('input', e => { const el = e.target.closest('[data-f]'); if (!el) return; f[el.dataset.f] = el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value; el.dataset.f === 'q' ? sync() : (shown = 24, A.setQuery(f, true), draw()); });
+    const sync = A.debounce(() => { page = 0; A.setQuery(f, true); draw(); }, 200);
+    view.addEventListener('input', e => { const el = e.target.closest('[data-f]'); if (!el) return; f[el.dataset.f] = el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value; el.dataset.f === 'q' ? sync() : (page = 0, A.setQuery(f, true), draw()); });
     view.addEventListener('change', e => { const c = e.target.closest('[data-sel]'); if (c) { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); $('[data-nsel]', view).textContent = sel.size; } });
     view.addEventListener('click', async e => {
       const t = e.target;
@@ -301,13 +297,13 @@
       if (go && selMode) { const c = $('[data-sel]', go); c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); return; }
       if (t.closest('[data-adv]')) $('[data-advbox]', view).classList.toggle('hide');
       if (t.closest('[data-mode]')) { mode = t.closest('[data-mode]').dataset.mode; A.LS.set('cert2_view', mode); $$('[data-mode]', view).forEach(b => b.classList.toggle('on', b.dataset.mode === mode)); draw(); }
-      if (t.closest('[data-showmore]')) { shown += 48; draw(); }
+      const pgo = t.closest('[data-pgo]'); if (pgo) { page = +pgo.dataset.pgo; draw(); $('[data-res]', view).scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       if (t.closest('[data-clear]')) { location.hash = '#/list'; }
       if (t.closest('[data-clrwho]')) { f.who = ''; A.setQuery(f, true); A.render(true); }
       if (t.closest('[data-csv]')) A.csv(`ผลงาน_${A.today()}.csv`, [A.recHead, ...list.map(A.recRow)]);
       if (t.closest('[data-print]')) printList(list, 'ทะเบียนผลงานและรางวัล');
       if (t.closest('[data-selmode]')) { selMode = !selMode; sel.clear(); $('[data-bulk]', view).classList.toggle('hide', !selMode); $('[data-nsel]', view).textContent = 0; draw(); }
-      if (t.closest('[data-selall]')) { list.slice(0, shown).forEach(r => sel.add(r.id)); $('[data-nsel]', view).textContent = sel.size; draw(); }
+      if (t.closest('[data-selall]')) { list.slice(page * A.PAGE, page * A.PAGE + A.PAGE).forEach(r => sel.add(r.id)); $('[data-nsel]', view).textContent = sel.size; draw(); }
       if (t.closest('[data-bulkdel]') && sel.size) { if (await A.confirm(`ลบ ${sel.size} รายการ พร้อมไฟล์แนบทั้งหมด? (ไฟล์จะย้ายไปถังขยะของ Drive กู้คืนได้ภายใน 30 วัน)`, { danger: true, ok: 'ลบ' })) { const r = await A.run('กำลังลบ...', () => A.api('del', { ids: [...sel] })); A.applyWrite(r); sel.clear(); A.toast('ลบแล้ว'); draw(); } }
     });
     draw();
@@ -398,7 +394,7 @@
   /* ================================================================ */
   A.page('people', async (view, args, q) => {
     const tab = q.get('t') || 's', y = q.get('y') || '', cls = q.get('cls') || '';
-    let qq = q.get('q') || '', all = q.get('all') === '1', shown = 60;
+    let qq = q.get('q') || '', all = q.get('all') === '1', page = 0;
     const stats = A.peopleStats(A.filter({ y, st: 'counted' }));
     const tabs = [['s', 'นักเรียน', 'user-graduate'], ['t', 'ครู / บุคลากร', 'chalkboard-user'], ['x', 'บุคคลอื่น / ทีม', 'people-group']];
     const href = o => '#/people' + qs(Object.assign({ t: tab, y, cls, all: all ? 1 : '' }, o));
@@ -422,19 +418,20 @@
     };
     const draw = () => {
       const list = base();
+      if (page * A.PAGE >= list.length) page = 0;
       $('[data-sum]', view).innerHTML = `${nf(list.length)} คน`;
-      $('[data-res]', view).innerHTML = list.length ? list.slice(0, shown).map((p, i) => `<a href="#/p/${encodeURIComponent(p.key)}" class="card p4 flex ic g3 rc" style="flex-direction:row">${avatar(p.n, 3)}<span class="f1" style="min-width:0"><p class="b7 trunc">${esc(p.n)}</p><p class="xs muted trunc">${esc(p.c || '')}</p>
-        <div class="flex g1 wrap mt1"><span class="badge b-ok"><i class="fa-solid fa-trophy"></i>${nf(p.recs.length - p.coach)} รางวัล</span>${p.coach ? `<span class="badge" style="background:rgba(139,92,246,.14);color:#7c3aed">ฝึกสอน ${nf(p.coach)}</span>` : ''}${p.score ? `<span class="badge b-wait"><i class="fa-solid fa-star"></i>${nf(p.score)}</span>` : ''}</div></span>${i < 3 && p.score && !qq ? `<span class="rank r${i + 1}">${i + 1}</span>` : ''}</a>`).join('') : `<div class="card" style="grid-column:1/-1">${empty('ไม่พบรายชื่อ', 'user-slash')}</div>`;
-      $('[data-more]', view).innerHTML = list.length > shown ? `<button class="btn btn-ghost" data-showmore>แสดงเพิ่ม (${nf(list.length - shown)} คน)</button>` : '';
+      $('[data-res]', view).innerHTML = list.length ? list.slice(page * A.PAGE, page * A.PAGE + A.PAGE).map((p, i) => `<a href="#/p/${encodeURIComponent(p.key)}" class="card p4 flex ic g3 rc" style="flex-direction:row">${avatar(p.n, 3)}<span class="f1" style="min-width:0"><p class="b7 trunc">${esc(p.n)}</p><p class="xs muted trunc">${esc(p.c || '')}</p>
+        <div class="flex g1 wrap mt1"><span class="badge b-ok"><i class="fa-solid fa-trophy"></i>${nf(p.recs.length - p.coach)} รางวัล</span>${p.coach ? `<span class="badge" style="background:rgba(139,92,246,.14);color:#7c3aed">ฝึกสอน ${nf(p.coach)}</span>` : ''}${p.score ? `<span class="badge b-wait"><i class="fa-solid fa-star"></i>${nf(p.score)}</span>` : ''}</div></span>${page === 0 && i < 3 && p.score && !qq ? `<span class="rank r${i + 1}">${i + 1}</span>` : ''}</a>`).join('') : `<div class="card" style="grid-column:1/-1">${empty('ไม่พบรายชื่อ', 'user-slash')}</div>`;
+      $('[data-more]', view).innerHTML = A.pager(page, list.length);
     };
     const upd = () => A.setQuery({ t: tab, y, cls, q: qq, all: all ? 1 : '' }, true);
-    $('[data-q]', view).oninput = A.debounce(e => { qq = e.target.value.trim(); shown = 60; upd(); draw(); }, 200);
+    $('[data-q]', view).oninput = A.debounce(e => { qq = e.target.value.trim(); page = 0; upd(); draw(); }, 200);
     view.onchange = e => {
       if (e.target.matches('[data-y]')) { location.hash = href({ y: e.target.value, q: qq }); }
       if (e.target.matches('[data-cls]')) { location.hash = href({ cls: e.target.value, q: qq }); }
-      if (e.target.matches('[data-all]')) { all = e.target.checked; upd(); draw(); }
+      if (e.target.matches('[data-all]')) { all = e.target.checked; page = 0; upd(); draw(); }
     };
-    view.onclick = e => { if (e.target.closest('[data-showmore]')) { shown += 120; draw(); } };
+    view.onclick = e => { const g = e.target.closest('[data-pgo]'); if (g) { page = +g.dataset.pgo; draw(); $('[data-res]', view).scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
     draw();
   });
 
@@ -551,20 +548,19 @@
     const y = curYear(q), c = q.get('c') || '', k = q.get('k') || '';
     const recs = A.filter({ y: y === 'all' ? '' : y, c, k, st: 'counted' });
     const items = []; recs.forEach(r => r.files.forEach((f, i) => items.push({ r, f, i })));
-    let shown = 0;
+    let page = 0;
     view.innerHTML = pageH('images', 'แกลเลอรีเกียรติบัตร', '', `${nf(items.length)} ไฟล์ จาก ${nf(recs.length)} ผลงาน`) + yearChips(y, v => '#/gallery' + qs({ y: v, c, k })) +
       `<div class="flex g2 scroll-x mt2"><a class="chip ${!c ? 'on' : ''}" href="#/gallery${qs({ y, k })}">ทุกประเภท</a>${A.L('cat', true).filter(l => recs.some(r => r.cat_id === l.id) || c === l.id).map(l => `<a class="chip ${c === l.id ? 'on' : ''}" href="#/gallery${qs({ y, k, c: l.id })}"><i class="fa-solid fa-${l.icon}" style="color:${c === l.id ? '#fff' : l.color}"></i>${esc(l.name)}</a>`).join('')}</div>
       <div class="flex g2 mt2 wrap">${['', 's', 't', 'o'].map(x => `<a class="chip ${k === x ? 'on' : ''}" href="#/gallery${qs({ y, c, k: x })}">${x ? KIND[x].name : 'ทุกกลุ่ม'}</a>`).join('')}</div>
-      <div class="gal mt4" data-gal></div><div data-sent style="height:1px"></div>${items.length ? '' : `<div class="card mt4">${empty('ยังไม่มีไฟล์เกียรติบัตร', 'images')}</div>`}`;
+      <div class="gal mt4" data-gal></div><div class="mt4" data-more></div>${items.length ? '' : `<div class="card mt4">${empty('ยังไม่มีไฟล์เกียรติบัตร', 'images')}</div>`}`;
     const gal = $('[data-gal]', view);
-    const more = () => {
-      const part = items.slice(shown, shown + 40); shown += part.length;
-      gal.insertAdjacentHTML('beforeend', part.map((x, j) => `<div class="gi" data-gi="${shown - part.length + j}">${x.f.m === 'application/pdf' && A.CFG.FILE_BASE ? '<div class="center p5" style="font-size:2.5rem;color:var(--danger)"><i class="fa-solid fa-file-pdf"></i></div>' : A.imgTag(x.f, 420)}<div class="cap">${esc(x.r.title)}${x.f.p >= 0 && x.r.people[x.f.p] ? '<br>' + esc(x.r.people[x.f.p].n) : ''}</div></div>`).join(''));
+    const cur = () => items.slice(page * A.PAGE, page * A.PAGE + A.PAGE);
+    const draw = () => {
+      gal.innerHTML = cur().map((x, j) => `<div class="gi" data-gi="${j}">${x.f.m === 'application/pdf' && A.CFG.FILE_BASE ? '<div class="center p5" style="font-size:2.5rem;color:var(--danger)"><i class="fa-solid fa-file-pdf"></i></div>' : A.imgTag(x.f, 420)}<div class="cap">${esc(x.r.title)}${x.f.p >= 0 && x.r.people[x.f.p] ? '<br>' + esc(x.r.people[x.f.p].n) : ''}</div></div>`).join('');
+      $('[data-more]', view).innerHTML = A.pager(page, items.length);
     };
-    more();
-    const io = new IntersectionObserver(es => { if (es[0].isIntersecting && shown < items.length) more(); }, { rootMargin: '600px' });
-    io.observe($('[data-sent]', view));
-    view.onclick = e => { const gi = e.target.closest('[data-gi]'); if (gi) A.lightbox(items.slice(0, shown).map(x => ({ ...x.f, cap: `<b>${esc(x.r.title)}</b> · ${esc(A.lk(x.r.level_id).name)}${x.f.p >= 0 && x.r.people[x.f.p] ? ' · ' + esc(x.r.people[x.f.p].n) : ''} · <a href="#/r/${x.r.id}" style="color:#6ee7b7" onclick="document.getElementById('lb').remove();document.body.style.overflow=''">ดูผลงาน</a>` })), +gi.dataset.gi); };
+    draw();
+    view.onclick = e => { const g = e.target.closest('[data-pgo]'); if (g) { page = +g.dataset.pgo; draw(); gal.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } const gi = e.target.closest('[data-gi]'); if (gi) A.lightbox(cur().map(x => ({ ...x.f, cap: `<b>${esc(x.r.title)}</b> · ${esc(A.lk(x.r.level_id).name)}${x.f.p >= 0 && x.r.people[x.f.p] ? ' · ' + esc(x.r.people[x.f.p].n) : ''} · <a href="#/r/${x.r.id}" style="color:#6ee7b7" onclick="document.getElementById('lb').remove();document.body.style.overflow=''">ดูผลงาน</a>` })), +gi.dataset.gi); };
   });
 
   /* ================================================================ */

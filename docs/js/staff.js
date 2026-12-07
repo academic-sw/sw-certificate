@@ -97,8 +97,8 @@
   A.classes = A.CLASS_LIST.slice();
   /** "ม1/1", "ม. 1 / 1", "1/1" → "ม.1/1" (เฉพาะห้องที่มีจริง) */
   A.normClass = v => { const m = /^\s*(?:ม\.?)?\s*([1-6])\s*\/\s*(\d{1,2})\s*$/.exec(String(v || '')); const c = m ? `ม.${m[1]}/${+m[2]}` : ''; return A.CLASS_LIST.includes(c) ? c : ''; };
-  /** ช่องเลือกชั้นแบบพิมพ์ค้นหาได้ (input + datalist) */
-  A.classPicker = (cur, attr) => `<input class="inp" ${attr} value="${A.esc(cur || '')}" list="dl-cls" placeholder="พิมพ์ค้นหา หรือเลือก เช่น ม.1/1" maxlength="10" autocomplete="off"><datalist id="dl-cls">${A.classes.map(c => `<option value="${A.esc(c)}">`).join('')}</datalist>`;
+  /** ช่องเลือกชั้น/ห้อง: dropdown ธรรมดา เรียง ม.1/1 … ม.6/10 */
+  A.classPicker = (cur, attr) => { const v = A.normClass(cur); return `<select class="inp" ${attr}><option value="">— เลือกชั้น / ห้อง —</option>${Object.keys(ROOMS).map(g => `<optgroup label="มัธยมศึกษาปีที่ ${g}">${A.CLASS_LIST.filter(c => c.startsWith('ม.' + g + '/')).map(c => `<option ${c === v ? 'selected' : ''}>${c}</option>`).join('')}</optgroup>`).join('')}</select>`; };
 
   /* ---------- ปรับรายชื่อผู้ได้รับจากข้อมูลเดิม ----------
      - "1. เด็กชายก ข 2.เด็กชายค ง" ที่เก็บเป็นชื่อเดียว → แยกเป็นรายคน

@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   const A = window.App, { $, $$, esc, nf, fmtD, fmtDT, ago, KIND, STATUS } = A;
+  /** วางตัวแบ่งหน้าไว้ท้ายตารางในหน้านั้น */
+  const pagerAt = (view, page, total) => { let el = $('[data-pgr]', view); if (!el) { view.insertAdjacentHTML('beforeend', '<div class="mt4" data-pgr></div>'); el = $('[data-pgr]', view); } el.innerHTML = A.pager(page, total); };
   const deny = view => { view.innerHTML = `<div class="card">${A.empty('ไม่มีสิทธิ์เข้าถึงหน้านี้', 'lock')}</div>`; };
 
   /* ================================================================ */
@@ -81,7 +83,8 @@
   /* ================================================================ */
   A.page('admin/users', (view, args, q) => {
     if (!A.can('admin')) return deny(view);
-    let qq = q.get('q') || '';
+    let qq = q.get('q') || '', upage = 0;
+    view.addEventListener('click', e => { const g = e.target.closest('[data-pgo]'); if (g) { upage = +g.dataset.pgo; draw(); } });
     view.innerHTML = A.pageH('users-gear', 'ผู้ใช้งาน', `<button class="btn btn-ghost btn-sm" data-sync><i class="fa-solid fa-rotate"></i> ซิงค์จากหน้าเว็บรวม</button><button class="btn btn-primary btn-sm" data-add><i class="fa-solid fa-user-plus"></i> เพิ่มบัญชีภายใน</button>`, 'รายชื่อมาจากทะเบียนผู้ใช้งานกลาง (หน้าเว็บรวม) อัตโนมัติทุก 30 นาที — แก้ชื่อ/รหัสผ่านที่หน้าเว็บรวม ส่วนบทบาทในระบบนี้กำหนดได้ที่นี่') +
       `<div class="grid gc2 md-gc4 mb4">${['admin', 'approver', 'teacher', 'viewer'].map(r => `<div class="card p4"><p class="xs b7 muted">${A.ROLE_TH[r]}</p><p class="xl b8">${nf(A.users.filter(u => u.active && u.role === r).length)}</p></div>`).join('')}</div>
       <div class="info mb3 sm"><b>บทบาท:</b> ผู้ดูแลระบบ = ทุกอย่าง · ผู้จัดการข้อมูล = แก้ไข/ลบได้ทุกรายการ · ครู = บันทึก และแก้ไข/ลบรายการของตัวเอง · ผู้ดูข้อมูล = ดูอย่างเดียว</div>
@@ -89,7 +92,10 @@
       <div class="card" style="overflow:hidden"><div class="tw"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>ชื่อผู้ใช้</th><th>ที่มา</th><th>บทบาทในระบบนี้</th><th>เข้าใช้ล่าสุด</th><th class="n">บันทึก</th><th></th></tr></thead><tbody data-rows></tbody></table></div></div>`;
     const draw = () => {
       const toks = qq.toLowerCase().split(/\s+/).filter(Boolean);
-      const list = A.users.filter(u => !toks.length || toks.every(t => (u.name + ' ' + u.username + ' ' + u.position).toLowerCase().includes(t))).sort((a, b) => b.active - a.active || a.name.localeCompare(b.name, 'th'));
+      const all = A.users.filter(u => !toks.length || toks.every(t => (u.name + ' ' + u.username + ' ' + u.position).toLowerCase().includes(t))).sort((a, b) => b.active - a.active || a.name.localeCompare(b.name, 'th'));
+      if (upage * A.PAGE >= all.length) upage = 0;
+      const list = all.slice(upage * A.PAGE, upage * A.PAGE + A.PAGE);
+      pagerAt(view, upage, all.length);
       const cnt = {}; A.recs.forEach(r => { cnt[r.created_by] = (cnt[r.created_by] || 0) + 1; });
       $('[data-rows]', view).innerHTML = list.map(u => `<tr style="${u.active ? '' : 'opacity:.5'}"><td><span class="flex ic g2">${A.avatar(u.name)}<span><b>${esc(u.name)}</b><br><span class="xs muted">${esc(u.position || '')}</span></span></span></td><td class="sm">${esc(u.username)}</td>
         <td>${u.source === 'portal' ? '<span class="badge b-ok">ทะเบียนกลาง</span>' : '<span class="badge" style="background:rgba(139,92,246,.14);color:#7c3aed">บัญชีภายใน</span>'}${u.active ? '' : ' <span class="badge b-no">ปิดใช้งาน</span>'}</td>
@@ -138,7 +144,8 @@
   /* ================================================================ */
   A.page('admin/students', (view, args, q) => {
     if (!A.can('admin')) return deny(view);
-    let cls = q.get('cls') || '', qq = '';
+    let cls = q.get('cls') || '', qq = '', spage = 0;
+    view.addEventListener('click', e => { const g = e.target.closest('[data-pgo]'); if (g) { spage = +g.dataset.pgo; draw(); } });
     const byCls = {}; A.students.forEach(s => { byCls[s.cls] = (byCls[s.cls] || 0) + 1; });
     view.innerHTML = A.pageH('user-graduate', 'รายชื่อนักเรียน', `<button class="btn btn-primary btn-sm" data-sync><i class="fa-solid fa-rotate"></i> ซิงค์จากระบบประเมินสมรรถนะ</button>`, `ดึงอัตโนมัติจากระบบประเมินสมรรถนะทุก 6 ชั่วโมง · ทั้งหมด ${nf(A.students.length)} คน ${A.classes.length} ห้อง`) +
       `<div class="flex g2 wrap mb3">${A.classes.map(c => `<button class="chip ${c === cls ? 'on' : ''}" data-cls="${esc(c)}">${esc(c)} <span class="badge" style="${c === cls ? 'background:rgba(255,255,255,.25);color:#fff' : ''}">${byCls[c] || 0}</span></button>`).join('')}</div>
@@ -148,9 +155,11 @@
     const draw = () => {
       const toks = qq.toLowerCase().split(/\s+/).filter(Boolean);
       const list = A.students.filter(s => (!cls || s.cls === cls) && (!toks.length || toks.every(t => (s.name + ' ' + s.id).toLowerCase().includes(t))));
-      $('[data-rows]', view).innerHTML = list.slice(0, 300).map(s => `<tr><td class="sm">${esc(s.id)}</td><td><a class="b6 ink" href="#/p/s:${encodeURIComponent(s.id)}">${esc(s.name)}</a></td><td>${esc(s.cls)}</td><td class="n">${s.no}</td><td class="n">${stats.get(s.id) ? `<span class="badge b-ok">${stats.get(s.id)}</span>` : '-'}</td></tr>`).join('') + (list.length > 300 ? `<tr><td colspan="5" class="center muted sm">แสดง 300 จาก ${nf(list.length)} คน — ค้นหาเพื่อจำกัดผล</td></tr>` : '') || `<tr><td colspan="5">${A.empty('ไม่พบนักเรียน — กดปุ่มซิงค์', 'user-graduate')}</td></tr>`;
+      if (spage * A.PAGE >= list.length) spage = 0;
+      pagerAt(view, spage, list.length);
+      $('[data-rows]', view).innerHTML = list.slice(spage * A.PAGE, spage * A.PAGE + A.PAGE).map(s => `<tr><td class="sm">${esc(s.id)}</td><td><a class="b6 ink" href="#/p/s:${encodeURIComponent(s.id)}">${esc(s.name)}</a></td><td>${esc(s.cls)}</td><td class="n">${s.no}</td><td class="n">${stats.get(s.id) ? `<span class="badge b-ok">${stats.get(s.id)}</span>` : '-'}</td></tr>`).join('') + (list.length > 300 ? `<tr><td colspan="5" class="center muted sm">แสดง 300 จาก ${nf(list.length)} คน — ค้นหาเพื่อจำกัดผล</td></tr>` : '') || `<tr><td colspan="5">${A.empty('ไม่พบนักเรียน — กดปุ่มซิงค์', 'user-graduate')}</td></tr>`;
     };
-    $('[data-q]', view).oninput = A.debounce(e => { qq = e.target.value.trim(); draw(); }, 150);
+    $('[data-q]', view).oninput = A.debounce(e => { qq = e.target.value.trim(); spage = 0; draw(); }, 150);
     view.onclick = async e => {
       const c = e.target.closest('[data-cls]'); if (c) { cls = cls === c.dataset.cls ? '' : c.dataset.cls; $$('[data-cls]', view).forEach(b => b.classList.toggle('on', b.dataset.cls === cls)); draw(); }
       if (e.target.closest('[data-sync]')) { const r = await A.run('กำลังซิงค์รายชื่อนักเรียน...', () => A.api('sync_students')); A.toast(r.r.msg, r.r.ok ? 'ok' : 'err'); await A.refresh(); A.render(true); }

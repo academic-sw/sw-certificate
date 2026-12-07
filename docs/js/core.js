@@ -310,6 +310,17 @@
   /* ================================================================ */
   A.pkey = p => p.t === 's' && p.id ? 's:' + p.id : p.t === 't' && p.id ? 't:' + p.id : 'x:' + p.n;
   A.plink = p => { const k = A.pkey(p); return '#/p/' + encodeURIComponent(k); };
+  /** ตัวแบ่งหน้า หน้าละ 10 รายการ — ปุ่มมี data-pgo="<เลขหน้าเริ่ม 0>" */
+  A.PAGE = 10;
+  A.pager = (page, total, size) => {
+    size = size || A.PAGE; const pages = Math.ceil(total / size); if (pages <= 1) return total ? `<p class="center xs muted mt2">ทั้งหมด ${nf(total)} รายการ</p>` : '';
+    const nums = []; for (let k = Math.max(0, page - 2); k <= Math.min(pages - 1, page + 2); k++) nums.push(k);
+    const b = (k, html, cls, title) => `<button type="button" class="btn btn-sm ${cls || 'btn-ghost'}" data-pgo="${k}" ${title ? `title="${title}"` : ''}>${html}</button>`;
+    return `<div class="flex jc ic g1 wrap">${page ? b(0, '<i class="fa-solid fa-angles-left"></i>', '', 'หน้าแรก') + b(page - 1, '<i class="fa-solid fa-chevron-left"></i> ก่อนหน้า') : ''}
+      ${nums.map(k => b(k, k + 1, k === page ? 'btn-primary' : 'btn-ghost')).join('')}
+      ${page < pages - 1 ? b(page + 1, 'ถัดไป <i class="fa-solid fa-chevron-right"></i>') + b(pages - 1, '<i class="fa-solid fa-angles-right"></i>', '', 'หน้าสุดท้าย') : ''}</div>
+      <p class="center xs muted mt2">หน้าละ ${size} รายการ · หน้า ${page + 1} จาก ${nf(pages)} · ทั้งหมด ${nf(total)} รายการ</p>`;
+  };
   A.filter = (f, list) => {
     let out = list || A.recs;
     const q = String(f.q || '').trim().toLowerCase();
