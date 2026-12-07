@@ -25,6 +25,9 @@
     if (rec) { const auto = A.termOf(rec.date); S.manualTerm = String(auto.year) !== String(rec.year) || String(auto.term) !== String(rec.term); }
     let dirty = false, pickTab = S.kind === 't' ? 't' : S.kind === 'o' ? 'x' : 's', pickGrp = '', pickQ = '';
     const stu = { pre: A.LS.get('cert2_spre', ''), first: '', last: '', cls: A.LS.get('cert2_scls', '') };
+    const rb = Object.assign({ role: '', staff: '', pre: '', first: '', last: '', cls: '' }, A.LS.get('cert2_byx', {}));
+    const BY_ROLES = [['exec', 'ผู้บริหาร', 'user-tie'], ['teacher', 'ครู / บุคลากร', 'chalkboard-user'], ['student', 'นักเรียน', 'user-graduate']];
+    const byStaff = () => A.staff.filter(x => rb.role === 'exec' ? x.cat === 'ผู้บริหาร' : x.cat !== 'ผู้บริหาร');
     const touch = () => { dirty = true; };
     A.guard = () => !dirty;
 
@@ -36,8 +39,10 @@
       ${A.pageH(rec ? 'pen-to-square' : 'circle-plus', rec ? 'แก้ไขผลงาน' : 'บันทึกผลงาน / รางวัล', rec ? `<a href="#/r/${rec.id}" class="btn btn-ghost btn-sm"><i class="fa-solid fa-xmark"></i> ยกเลิก</a>` : '', rec ? esc(rec.title) : 'บันทึกครั้งเดียวได้หลายคน และแนบเกียรติบัตรได้ทีละหลายไฟล์')}
       ${tpl ? `<div class="info mb3"><i class="fa-regular fa-copy"></i> ใช้ข้อมูลจาก "${esc(tpl.title)}" เป็นแบบ — เพิ่มรายชื่อและไฟล์ของรายการใหม่ได้เลย</div>` : ''}
       ${A.me ? '' : `<div class="card sec mb4"><p class="sec-t"><span class="n"><i class="fa-solid fa-pen-nib"></i></span>ผู้บันทึกข้อมูล</p>
-        <div class="grid md-gc2"><div><label class="lbl">ชื่อ - สกุล ผู้บันทึก <span class="req">*</span></label><input class="inp" data-by value="${esc(A.LS.get('cert2_by', ''))}" placeholder="เช่น นางสาวสมใจ ใฝ่เรียน" maxlength="80" autocomplete="name"></div>
-        <p class="sm muted" style="align-self:end">ไม่ต้องเข้าสู่ระบบ · บันทึกแล้วแก้ไข/ลบเองไม่ได้ หากผิดให้แจ้งผู้ดูแลระบบ</p></div>
+        <label class="lbl">ผู้บันทึกเป็น <span class="req">*</span></label>
+        <div class="seg mb3" data-byroles></div>
+        <div data-bybox></div>
+        <p class="sm muted mt2">ไม่ต้องเข้าสู่ระบบ · บันทึกแล้วแก้ไข/ลบเองไม่ได้ หากผิดให้แจ้งผู้ดูแลระบบ</p>
         <input type="text" data-hp tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"></div>`}
       <div class="card sec">
         <p class="sec-t"><span class="n">1</span>เป็นผลงานของ</p>
@@ -113,6 +118,36 @@
         : '<p class="sm muted"><i class="fa-solid fa-circle-info"></i> ยังไม่ได้เลือกผู้ได้รับรางวัล — ค้นหาแล้วแตะชื่อด้านล่างเพื่อเพิ่ม</p>';
       v('[data-splitbox]').classList.toggle('hide', !!S.id || S.people.length < 2);
       drawFiles(); dupCheck();
+    };
+    const drawBy = () => {
+      const roles = v('[data-byroles]'); if (!roles) return;
+      roles.innerHTML = BY_ROLES.map(r => `<button type="button" data-byrole="${r[0]}" class="${rb.role === r[0] ? 'on' : ''}"><i class="fa-solid fa-${r[2]}"></i>${r[1]}</button>`).join('');
+      const box = v('[data-bybox]');
+      if (!rb.role) { box.innerHTML = '<p class="sm muted"><i class="fa-solid fa-circle-info"></i> เลือกก่อนว่าผู้บันทึกเป็นผู้บริหาร ครู หรือนักเรียน</p>'; return; }
+      if (rb.role === 'student') {
+        box.innerHTML = `<div class="grid md-gc4" style="gap:.6rem">
+          <div><label class="lbl">คำนำหน้า <span class="req">*</span></label><select class="inp" data-bypre><option value="">— เลือก —</option>${STU_PREFIX.map(x => `<option ${x === rb.pre ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+          <div><label class="lbl">ชื่อ <span class="req">*</span></label><input class="inp" data-byfirst value="${esc(rb.first)}" placeholder="ชื่อ (ไม่ต้องใส่คำนำหน้า)" maxlength="40" autocomplete="off"></div>
+          <div><label class="lbl">นามสกุล <span class="req">*</span></label><input class="inp" data-bylast value="${esc(rb.last)}" placeholder="นามสกุล" maxlength="40" autocomplete="off"></div>
+          <div><label class="lbl">ชั้น / ห้อง <span class="req">*</span></label>${A.classPicker(rb.cls, 'data-bycls')}</div></div>`;
+        return;
+      }
+      const list = byStaff();
+      box.innerHTML = `<div class="grid md-gc2"><div><label class="lbl">ชื่อ - สกุล ${rb.role === 'exec' ? 'ผู้บริหาร' : 'ครู / บุคลากร'} <span class="req">*</span></label>
+        <input class="inp" data-bystaff list="dl-bystaff" value="${esc(rb.staff)}" placeholder="พิมพ์ค้นหาชื่อ หรือเลือกจากรายการ" maxlength="80" autocomplete="off">
+        <datalist id="dl-bystaff">${list.map(x => `<option value="${esc(x.n)}">${esc(x.cat === 'กลุ่มสาระ' ? 'กลุ่มสาระ' + x.g : x.g)}</option>`).join('')}</datalist></div></div>`;
+    };
+    const byName = () => {
+      if (rb.role === 'student') {
+        const first = rb.first.replace(/^(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|นางสาว|น\.ส\.|นาย)\s*/, '').replace(/\s+/g, ' ').trim(), last = rb.last.replace(/\s+/g, ' ').trim(), cls = A.normClass(rb.cls);
+        const miss = [!rb.pre && 'คำนำหน้าผู้บันทึก', !first && 'ชื่อผู้บันทึก', !last && 'นามสกุลผู้บันทึก', !cls && 'ชั้น / ห้อง ของผู้บันทึก'].filter(Boolean);
+        return miss.length ? { miss } : { name: `${rb.pre}${first} ${last} (นักเรียน ${cls})`.slice(0, 80) };
+      }
+      if (rb.role) {
+        const x = byStaff().find(s => A.normName(s.n) === A.normName(rb.staff));
+        return x ? { name: x.n } : { miss: [`ชื่อ${rb.role === 'exec' ? 'ผู้บริหาร' : 'ครู'}ผู้บันทึก (เลือกจากรายการ)`] };
+      }
+      return { miss: ['ผู้บันทึกเป็นผู้บริหาร / ครู / นักเรียน'] };
     };
     const drawTabs = () => {
       const tabs = [['s', 'นักเรียน', 'user-graduate'], ['t', 'ครู / บุคลากร', 'chalkboard-user'], ['x', 'พิมพ์ชื่อเอง / วางรายชื่อ', 'keyboard']];
@@ -225,6 +260,7 @@
       if (pk) { const p = JSON.parse(pk.dataset.pick); if (has(p)) { S.people = S.people.filter(x => A.pkey(x) !== A.pkey(p)); fixFileIdx(); } else add(p); drawChosen(); drawPicker(); return; }
       const up = t.closest('[data-unpick]'); if (up) { removePerson(+up.dataset.unpick); return; }
       if (t.closest('[data-unall]')) { if (await A.confirm('ล้างรายชื่อผู้ได้รับทั้งหมด?')) { S.people = []; S.files.forEach(f => { f.p = -1; }); drawChosen(); drawPicker(); } return; }
+      const br = t.closest('[data-byrole]'); if (br) { rb.role = br.dataset.byrole; rb.staff = ''; drawBy(); const f = v('[data-bystaff],[data-bypre]'); if (f) f.focus(); return; }
       if (t.closest('[data-addstu]')) { addStudent(); return; }
       if (t.closest('[data-allgrp]')) { $$('[data-pick]', v('[data-picker]')).forEach(el => add(JSON.parse(el.dataset.pick))); drawChosen(); drawPicker(); return; }
       if (t.closest('[data-addme]')) { add({ t: 't', id: A.me.id, n: A.me.name }); drawChosen(); drawPicker(); return; }
@@ -251,6 +287,10 @@
     });
     view.addEventListener('input', e => {
       if (e.target.matches('[data-pq]')) { pickQ = e.target.value; debPick(); }
+      if (e.target.matches('[data-bystaff]')) rb.staff = e.target.value;
+      if (e.target.matches('[data-byfirst]')) rb.first = e.target.value;
+      if (e.target.matches('[data-bylast]')) rb.last = e.target.value;
+      if (e.target.matches('[data-bycls]')) rb.cls = e.target.value;
       if (e.target.matches('[data-sfirst]')) stu.first = e.target.value;
       if (e.target.matches('[data-slast]')) stu.last = e.target.value;
       if (e.target.matches('[data-scls]')) stu.cls = e.target.value;
@@ -275,6 +315,7 @@
     const debPick = A.debounce(() => drawPicker(true), 150);
     view.addEventListener('change', e => {
       if (e.target.matches('[data-pgrp]')) { pickGrp = e.target.value; drawPicker(); }
+      if (e.target.matches('[data-bypre]')) rb.pre = e.target.value;
       if (e.target.matches('[data-pc]')) { const p = S.people[+e.target.dataset.pc]; if (p) { p.c = e.target.value; touch(); } }
       if (e.target.matches('[data-spre]')) { stu.pre = e.target.value; const i = v('[data-sfirst]'); if (i) i.focus(); }
       if (e.target.matches('[data-coach]') && e.target.value) { const x = A.staffById.get(e.target.value); if (x) { S.coaches.push(A.staffPerson(x)); touch(); drawCoaches(); } }
@@ -299,8 +340,9 @@
       if (!S.group_id) miss.push('กลุ่มสาระ / งาน');
       if (!S.date) miss.push('วันที่ได้รับ');
       if (!S.people.length) miss.push('ผู้ได้รับรางวัล');
-      const by = A.me ? '' : (v('[data-by]').value || '').trim();
-      if (!A.me && by.length < 3) miss.unshift('ชื่อผู้บันทึก');
+      const bn = A.me ? { name: '' } : byName();
+      const by = bn.name || '';
+      if (!A.me && bn.miss) miss.unshift(...bn.miss);
       if (miss.length) { A.toast('กรุณากรอก: ' + miss.join(', '), 'err'); return; }
       if (S.link && !/^https?:\/\//i.test(S.link)) { A.toast('ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://', 'err'); return; }
       const base = { kind: S.kind, title: S.title.trim(), award_id: S.award_id, award_text: S.award_text, level_id: S.level_id, cat_id: S.cat_id, group_id: S.group_id, organizer: S.organizer, date: S.date, year: S.year, term: S.term, link: S.link, note: S.note, coaches: S.coaches };
@@ -318,7 +360,7 @@
       try {
         A.busy(split ? `กำลังบันทึก ${recs.length} รายการ...` : 'กำลังบันทึกข้อมูล...', jobs.length ? 3 : null);
         const res = await A.api('save', A.me ? { recs } : { recs, by, hp: v('[data-hp]').value });
-        if (by) A.LS.set('cert2_by', by);
+        if (by) { A.LS.set('cert2_by', by); A.LS.set('cert2_byx', rb); }
         A.applyWrite(res); saved = res.rows.map(r => String(r[0])); tickets = res.tickets || {};
       } catch (err) { A.busy(false); A.toast(err.message, 'err'); return; }
       // อัปโหลดไฟล์ทีละ 3 ไฟล์พร้อมกัน
@@ -352,7 +394,7 @@
       m.$('[data-next]').onclick = () => { m.close(); location.hash = '#/add?from=' + saved[0]; };
     }
 
-    drawTabs(); drawPicker(); drawChosen(); drawCoaches(); termText();
+    drawBy(); drawTabs(); drawPicker(); drawChosen(); drawCoaches(); termText();
   }
 
   function yearOpts(cur) {

@@ -2,7 +2,7 @@
  * - ไฟล์ของเว็บ (html/js): network-first (ได้เวอร์ชันใหม่เสมอ, ออฟไลน์ใช้สำเนา)
  * - ไลบรารี/ฟอนต์จาก CDN: cache-first (ระบุเวอร์ชันตายตัวแล้ว)
  * - API (Apps Script) และรูปจาก Drive: ไม่แคช */
-const VERSION = 'cert2-2.3.1';
+const VERSION = 'cert2-2.3.2';
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
