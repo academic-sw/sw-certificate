@@ -183,7 +183,7 @@
         <div class="card md-span2 xl-span2"><div class="card-h"><p class="card-t"><i class="fa-solid fa-layer-group"></i>ตามประเภทผลงาน</p></div><div class="chart-box tall"><canvas id="c-cat"></canvas></div></div>
         <div class="card md-span2 xl-span2"><div class="card-h"><p class="card-t"><i class="fa-solid fa-book-open"></i>ตามกลุ่มสาระ / งานที่รับผิดชอบ</p></div><div class="chart-box tall"><canvas id="c-group"></canvas></div></div>
         <div class="card"><div class="card-h"><p class="card-t"><i class="fa-solid fa-medal"></i>รางวัลที่ได้รับ</p></div><div class="chart-box tall"><canvas id="c-award"></canvas></div></div>
-        <div class="card md-span2 xl-span2"><div class="card-h"><p class="card-t"><i class="fa-solid fa-chart-simple"></i>เปรียบเทียบรายปีการศึกษา (แยกตามระดับ)</p></div><div class="chart-box"><canvas id="c-years"></canvas></div></div>
+        <div class="card" style="grid-column:1/-1"><div class="card-h"><p class="card-t"><i class="fa-solid fa-chart-simple"></i>เปรียบเทียบรายปีการศึกษา (แยกตามระดับ)</p></div><div class="chart-box"><canvas id="c-years"></canvas></div></div>
       </div>
       <div class="grid md-gc2 xl-gc3 mt4">
         <div class="card p4"><p class="card-t mb2"><i class="fa-solid fa-user-graduate"></i>นักเรียนดีเด่น</p>${miniLb(stu)}<a href="#/hall${qs({ y })}" class="btn btn-soft btn-sm w100 mt2">ดูหอเกียรติยศ</a></div>
@@ -224,7 +224,7 @@
     hbar('c-cat', 'cat', 'cat_id', 'c'); hbar('c-group', 'group', 'group_id', 'g'); hbar('c-award', 'award', 'award_id', 'a');
     // 5) ระดับชั้น
     // 6) เปรียบเทียบรายปี
-    const ys = A.years().slice(0, 6).reverse(), all = A.filter({ t, st });
+    const all = A.filter({ t, st }), ys0 = A.years().slice(0, 6).reverse(), ysd = ys0.filter(v => all.some(r => +r.year === v)), ys = ysd.length ? ysd : ys0;
     const lv2 = A.L('level', true).filter(l => all.some(r => r.level_id === l.id));
     chart($('#c-years', view), { type: 'bar', data: { labels: ys.map(v => 'ปี ' + v), datasets: lv2.map(l => ({ label: l.name, data: ys.map(v => all.filter(r => +r.year === v && r.level_id === l.id).length), backgroundColor: l.color, borderRadius: 5, maxBarThickness: 48 })) }, options: { scales: { x: { stacked: true }, y: { stacked: true } }, plugins: { legend: { display: true, position: 'bottom' } } } }, (i, di) => goList({ y: ys[i], l: lv2[di].id, t }));
   });
