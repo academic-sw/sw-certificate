@@ -422,7 +422,7 @@
       <nav id="bnav">
         <a href="#/dash" data-b="dash"><i class="fa-solid fa-chart-pie"></i>ภาพรวม</a>
         <a href="#/list" data-b="list"><i class="fa-solid fa-magnifying-glass"></i>ค้นหา</a>
-        ${A.canAdd() ? '<a href="#/add" data-b="add"><span class="fab"><i class="fa-solid fa-plus"></i></span></a>' : '<a href="#/gallery" data-b="gallery"><i class="fa-solid fa-images"></i>แกลเลอรี</a>'}
+        ${A.canAdd() ? '<a href="#/add" data-b="add" class="fab-a" aria-label="เพิ่มเกียรติบัตร"><span class="fab"><i class="fa-solid fa-award"></i>เพิ่มเกียรติบัตร</span></a>' : '<a href="#/gallery" data-b="gallery"><i class="fa-solid fa-images"></i>แกลเลอรี</a>'}
         <a href="#/hall" data-b="hall"><i class="fa-solid fa-crown"></i>เกียรติยศ</a>
         <button data-act="side"><i class="fa-solid fa-grip"></i>เมนู</button>
       </nav>`;
