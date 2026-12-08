@@ -176,7 +176,15 @@
     #bnav .fab::before { content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent); transform: skewX(-20deg); animation: shine 2.4s infinite; }
     #bnav .fab::after { content: '\2726'; position: absolute; right: .45rem; top: .1rem; font-size: .5rem; color: #fff; animation: twinkle 1.6s ease-in-out infinite; }
     @media (max-width: 359.98px) { #bnav .fab { font-size: .7rem; padding: 0 .6rem; } #bnav .fab i { display: none; } }
-    @media (prefers-reduced-motion: reduce) { #bnav .fab, #bnav .fab i, #bnav .fab::before, #bnav .fab::after { animation: none !important; } }
+    #bnav .fab-a { position: relative; }
+    #bnav .spk { position: absolute; pointer-events: none; color: #fde68a; font-size: .55rem; line-height: 1; text-shadow: 0 0 4px #fff, 0 0 8px rgba(251,191,36,.9); opacity: 0; animation: sparkle 3s ease-in-out infinite; }
+    #bnav .spk.s1 { top: -1.35rem; left: 14%; animation-delay: 0s; }
+    #bnav .spk.s2 { top: -.9rem; right: 10%; font-size: .45rem; animation-delay: .8s; }
+    #bnav .spk.s3 { top: .95rem; left: 8%; font-size: .5rem; color: #fff; animation-delay: 1.6s; }
+    #bnav .spk.s4 { top: 1.05rem; right: 16%; font-size: .4rem; animation-delay: 2.3s; }
+    @keyframes sparkle { 0%, 100% { opacity: 0; transform: scale(.4) rotate(0deg); } 45% { opacity: .95; transform: scale(1.1) rotate(25deg); } 70% { opacity: .5; transform: scale(.8) rotate(40deg); } }
+    @keyframes sparkleFade { 0%, 100% { opacity: 0; } 50% { opacity: .8; } }
+    @media (prefers-reduced-motion: reduce) { #bnav .fab, #bnav .fab i, #bnav .fab::before, #bnav .fab::after { animation: none !important; } #bnav .spk { animation-name: sparkleFade !important; animation-duration: 4s !important; } }
 
     /* ---------- hero ---------- */
     .hero { border-radius: 1.75rem; padding: 1.4rem; position: relative; overflow: hidden; background: linear-gradient(120deg, var(--brand1), var(--brand2) 60%, #6ee7b7); background-size: 200% 200%; animation: hueflow 14s ease infinite; color: var(--hfg); box-shadow: var(--shadow); }
@@ -371,12 +379,12 @@
   <div id="toasts"></div>
   <div id="busy"><div class="busy-box"><div class="spin"></div><p id="busy-t" class="b7 muted sm center">กำลังดำเนินการ...</p><div id="busy-p" class="prog hide"><i></i></div></div></div>
   <div id="print"></div>
-  <script src="config.js?v=2.3.7"></script>
-  <script src="js/core.js?v=2.3.7"></script>
-  <script src="js/staff.js?v=2.3.7"></script>
-  <script src="js/pages.js?v=2.3.7"></script>
-  <script src="js/form.js?v=2.3.7"></script>
-  <script src="js/admin.js?v=2.3.7"></script>
+  <script src="config.js?v=2.3.8"></script>
+  <script src="js/core.js?v=2.3.8"></script>
+  <script src="js/staff.js?v=2.3.8"></script>
+  <script src="js/pages.js?v=2.3.8"></script>
+  <script src="js/form.js?v=2.3.8"></script>
+  <script src="js/admin.js?v=2.3.8"></script>
   <script>App.start();</script>
 </body>
 </html>
