@@ -359,6 +359,11 @@
     /* confetti */
     #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 130; }
 
+    /* แสงผ่านแบบนุ่ม ๆ บนปุ่มเพิ่มเกียรติบัตร (มือถือ แท็บเล็ต iPad) */
+    .add-top::before, #bnav .fab::before { left: -70%; width: 55%; background: linear-gradient(100deg, transparent 0%, rgba(255,255,255,.12) 30%, rgba(255,255,255,.6) 50%, rgba(255,255,255,.12) 70%, transparent 100%); transform: skewX(-18deg); animation: lightPass 3.2s ease-in-out infinite; z-index: 1; pointer-events: none; }
+    @keyframes lightPass { 0% { left: -70%; opacity: 0; } 12% { opacity: 1; } 55% { left: 125%; opacity: 1; } 56%, 100% { left: 125%; opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .add-top::before, #bnav .fab::before { animation: lightPass 5s ease-in-out infinite !important; } }
+
     /* print */
     #print { display: none; }
     @media print {
@@ -379,12 +384,12 @@
   <div id="toasts"></div>
   <div id="busy"><div class="busy-box"><div class="spin"></div><p id="busy-t" class="b7 muted sm center">กำลังดำเนินการ...</p><div id="busy-p" class="prog hide"><i></i></div></div></div>
   <div id="print"></div>
-  <script src="config.js?v=2.3.8"></script>
-  <script src="js/core.js?v=2.3.8"></script>
-  <script src="js/staff.js?v=2.3.8"></script>
-  <script src="js/pages.js?v=2.3.8"></script>
-  <script src="js/form.js?v=2.3.8"></script>
-  <script src="js/admin.js?v=2.3.8"></script>
+  <script src="config.js?v=2.3.9"></script>
+  <script src="js/core.js?v=2.3.9"></script>
+  <script src="js/staff.js?v=2.3.9"></script>
+  <script src="js/pages.js?v=2.3.9"></script>
+  <script src="js/form.js?v=2.3.9"></script>
+  <script src="js/admin.js?v=2.3.9"></script>
   <script>App.start();</script>
 </body>
 </html>
